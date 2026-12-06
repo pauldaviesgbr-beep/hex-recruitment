@@ -476,7 +476,7 @@
   .heroRolesInner { padding: 0 40px; }
 
   .heroRolesInner .homeList { display: none; }
-  .homeGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .homeGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .homeCardWide { display: none; }
 }
 

@@ -262,19 +262,19 @@
   white-space: nowrap;
 }
 
-/* Content Grid */
+/* Content: ONE COLUMN at every width (job cards round 3c). Quick Info went,
+   and the sidebar Apply card went in 3b, so nothing sits beside the advert.
+   The box keeps the header card's edges; the advert TEXT inside each section
+   is capped at 760px for reading. */
 .contentGrid {
-  display: grid;
-  grid-template-columns: 1fr 320px;
-  gap: 1.5rem;
-  align-items: start;
+  display: block;
 }
 
 /* Main Content */
 .mainContent {
   background: #fff;
   border: 1px solid #e2e8f0;
-  border-radius: 0 0 16px 16px;
+  border-radius: 16px;
   overflow: hidden;
 }
 
@@ -283,6 +283,7 @@
   padding: 1.5rem 2rem;
   border-bottom: 1px solid #e2e8f0;
 }
+.section > * { max-width: 760px; }
 
 .section:last-child {
   border-bottom: none;
@@ -515,19 +516,6 @@
   margin: 0;
 }
 
-/* Sidebar */
-.sidebar {
-  margin-top: 0;
-}
-
-.sidebarSticky {
-  position: sticky;
-  top: 5rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
 /* Apply Card */
 .applyCard {
   background: #fff;
@@ -645,45 +633,6 @@
 
 .shareMenu button:hover {
   background: #f8fafc;
-}
-
-/* Quick Info */
-.quickInfo {
-  background: #fff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 1.25rem;
-}
-
-.quickInfoTitle {
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: #1e293b;
-  margin: 0 0 0.75rem;
-}
-
-.quickInfoItem {
-  display: flex;
-  justify-content: space-between;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid #f1f5f9;
-}
-
-.quickInfoItem:last-child {
-  border-bottom: none;
-}
-
-.quickInfoLabel {
-  font-size: 0.8rem;
-  color: #94a3b8;
-}
-
-.quickInfoValue {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: #1e293b;
-  text-align: right;
-  max-width: 60%;
 }
 
 /* Mobile Apply Bar */
@@ -913,22 +862,6 @@
 
 /* Responsive */
 @media (max-width: 900px) {
-  .contentGrid {
-    grid-template-columns: 1fr;
-  }
-
-  .sidebar {
-    order: -1;
-  }
-
-  .sidebarSticky {
-    position: static;
-  }
-
-  .mainContent {
-    border-radius: 16px;
-  }
-
   .jobHeader {
     border-radius: 16px;
     margin-bottom: 1rem;
@@ -976,10 +909,6 @@
 
   .benefitsList {
     grid-template-columns: 1fr;
-  }
-
-  .sidebar {
-    display: none;
   }
 
   .mobileApplyBar {

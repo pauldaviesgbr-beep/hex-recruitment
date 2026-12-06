@@ -1,28 +1,37 @@
 'use client'
 
 /**
- * THE JOB CARD — round 3b (design_handoff_job_cards_round_3b, 6 Dec 2026).
+ * THE JOB CARD — round 3b (design_handoff_job_cards_round_3b, 6 Dec 2026),
+ * with the round 3c tweaks (design_handoff_job_cards_round_3c, same day).
  *
  * ONE component, two sizes. It replaces BOTH components/JobRow.tsx (the board
  * row) and components/JobCardLink.tsx (the 1a card), which drew the same advert
  * twice and had drifted. Both sizes read lib/jobCard jobCardModel.
  *
  * COMPACT (the board, the list-and-detail pages, Saved, /temp-work, both
- * dashboards, the post-job preview):
+ * dashboards, the post-job preview, and — from round 3c — the home page's
+ * "Newest this week" at every width):
  *   title (deep blue, NEVER clamped)                       [bookmark]
  *   [£36k a year  incl. service charge]  Wiltshire · Full-time, Permanent
- *   [CHIP] 2 days ago · via Goldenkeys
+ *   [CHIP] 2 days ago · via Goldenkeys                [Not interested]
  *
- * LARGE (the job page header; the home page's "Newest this week" from 769):
+ * The employer's own adverts (round 3c): no bookmark, and the last line reads
+ * "Posted 3 Aug · 2 applicants · 213 views" — no "via" on your own advert.
+ * Neither dashboard has a footer row any more: it made those cards heavier
+ * than the board's.
+ *
+ * LARGE (the job page header only, from round 3c):
  *   tile + recruiter · posted, NEW → title → pay panel → facts → actions.
- *   Two columns from 768 with the pay panel on the right. The home variant
- *   stays stacked, clamps its title to two lines (the ONLY clamp anywhere) and
- *   says "View job" instead of Apply.
+ *   Two columns from 768 with the pay panel on the right. The tile is ONE
+ *   letter (G, H, T) — "GR" read as nothing and "GK" needed an exception.
+ *
+ * NO TITLE IS CLAMPED ANYWHERE. Round 3b's home variant was the one clamp; it
+ * went with the large home card in round 3c.
  *
  * THE TAP TARGETS (the handoff's TRAP). The card is NOT wrapped in a link. The
- * title is the real <a>; its ::after covers the whole card. The bookmark is a
- * real <button> above it (position: relative + z-index), so tapping it never
- * opens the advert, and a button is never inside a link.
+ * title is the real <a>; its ::after covers the whole card. The bookmark and
+ * "Not interested" are real <button>s above it (position: relative + z-index),
+ * so tapping them never opens the advert, and a button is never inside a link.
  *
  * On the list-and-detail pages a plain click on the card opens the advert in
  * the page's own panel (onSelect) — but the title is still a real link to
@@ -33,20 +42,20 @@ import Link from 'next/link'
 import type { MouseEvent, ReactNode, Ref } from 'react'
 import { useId } from 'react'
 import type { Job } from '@/lib/mockJobs'
-import { appliedChipDate, jobCardModel } from '@/lib/jobCard'
+import { appliedChipDate, jobCardModel, postedDayMonth } from '@/lib/jobCard'
 import styles from './JobCard.module.css'
 
 export interface JobCardProps {
   job: Job
   size?: 'compact' | 'large'
-  /** Large only: the home page's grid card (stacked, title clamped, View job). */
-  variant?: 'home'
   /** Where the title links. Default /job/{id}. null = no link (the post-job preview). */
   href?: string | null
   /** A plain click opens the advert in the page's own panel instead of navigating. */
   onSelect?: (job: Job) => void
   /** The open job beside a detail panel. */
   selected?: boolean
+  /** Compact only: fill a grid cell, content aligned to the top (the home grid). */
+  fill?: boolean
   /** Omit and no bookmark renders. */
   saved?: boolean
   onToggleSave?: (job: Job) => void
@@ -59,11 +68,11 @@ export interface JobCardProps {
   tag?: string
   /** A further quiet line: "Saved 2 days ago" on Saved jobs. */
   extra?: ReactNode
-  /** The employer dashboard's "N applicants · N views". */
-  footerNote?: string
-  /** The candidate dashboard's "Not interested". Sits above the stretched link. */
-  footerAction?: ReactNode
-  /** Large only: the action row (Apply / View job, Save, Share). */
+  /** The employer's own advert: the meta line becomes "Posted 3 Aug · N applicants · N views". */
+  ownerStats?: { applicants: number; views: number }
+  /** A text button at the right end of the meta line ("Not interested"). Adds no height. */
+  metaAction?: ReactNode
+  /** Large only: the action row (Apply, Save, Share). */
   actions?: ReactNode
   /** Accepted, not drawn (the text-led cards have no boost treatment). */
   boosted?: boolean
@@ -111,7 +120,9 @@ function TitleLink({ job, href, onSelect, className, id, children }: { job: Job;
   )
 }
 
-function CompactCard({ job, href, onSelect, selected, saved, onToggleSave, applied, appliedAt, shortlisted, tag, extra, footerNote, footerAction, as = 'h3' }: JobCardProps) {
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+
+function CompactCard({ job, href, onSelect, selected, fill, saved, onToggleSave, applied, appliedAt, shortlisted, tag, extra, ownerStats, metaAction, as = 'h3' }: JobCardProps) {
   const m = jobCardModel(job)
   const titleId = useId()
   const hasSave = typeof onToggleSave === 'function'
@@ -119,9 +130,30 @@ function CompactCard({ job, href, onSelect, selected, saved, onToggleSave, appli
   const placeLine = [m.place, m.contract].filter(Boolean).join(' · ')
   const meta = [m.age, m.byLine].filter(Boolean).join(' · ')
 
+  let metaContent: ReactNode
+  if (ownerStats) {
+    const posted = postedDayMonth(job.postedDate)
+    metaContent = (
+      <>
+        {posted && <>Posted {posted} · </>}
+        <span className={styles.ownerCount}>{plural(ownerStats.applicants, 'applicant')}</span>
+        {' · '}
+        <span className={styles.ownerCount}>{plural(ownerStats.views, 'view')}</span>
+      </>
+    )
+  } else {
+    metaContent = (
+      <>
+        <StateChip shortlisted={shortlisted} applied={applied} appliedAt={appliedAt} isNew={m.isNew} />
+        {meta}
+        {tag && <span className={styles.tagChip}>{tag}</span>}
+      </>
+    )
+  }
+
   return (
     <article
-      className={`${styles.card} ${hasSave ? '' : styles.noSave} ${selected ? styles.selected : ''}`}
+      className={`${styles.card} ${hasSave ? '' : styles.noSave} ${selected ? styles.selected : ''} ${fill ? styles.fill : ''}`}
       aria-current={selected ? 'true' : undefined}
     >
       <H className={styles.title}>
@@ -157,20 +189,16 @@ function CompactCard({ job, href, onSelect, selected, saved, onToggleSave, appli
         </div>
       )}
 
-      <div className={styles.meta}>
-        <StateChip shortlisted={shortlisted} applied={applied} appliedAt={appliedAt} isNew={m.isNew} />
-        {meta}
-        {tag && <span className={styles.tagChip}>{tag}</span>}
-      </div>
+      {metaAction ? (
+        <div className={`${styles.meta} ${styles.metaWithAction}`}>
+          <span className={styles.metaText}>{metaContent}</span>
+          {metaAction}
+        </div>
+      ) : (
+        <div className={styles.meta}>{metaContent}</div>
+      )}
 
       {extra && <div className={styles.extra}>{extra}</div>}
-
-      {(footerNote || footerAction) && (
-        <div className={styles.footer}>
-          {footerNote && <span className={styles.footerNote}>{footerNote}</span>}
-          {footerAction && <span className={styles.footerAction}>{footerAction}</span>}
-        </div>
-      )}
     </article>
   )
 }
@@ -190,10 +218,9 @@ function Clock() {
   )
 }
 
-function LargeCard({ job, variant, href, onSelect, actions, applied, appliedAt, shortlisted, as }: JobCardProps) {
+function LargeCard({ job, actions, applied, appliedAt, shortlisted, as = 'h1' }: JobCardProps) {
   const m = jobCardModel(job)
-  const home = variant === 'home'
-  const H = as ?? (home ? 'h3' : 'h1')
+  const H = as
   const payPanel = m.payFull && (
     <div className={styles.lgPay}>
       <span className={styles.lgPayLabel}>{m.payLabel}</span>
@@ -203,10 +230,10 @@ function LargeCard({ job, variant, href, onSelect, actions, applied, appliedAt, 
   )
 
   return (
-    <article className={`${styles.large} ${home ? styles.largeHome : ''}`}>
+    <article className={styles.large}>
       <div className={styles.lgMain}>
         <div className={styles.lgTop}>
-          <span className={styles.tile} aria-hidden="true">{m.initials}</span>
+          <span className={styles.tile} aria-hidden="true">{m.initial}</span>
           <div className={styles.lgWho}>
             <span className={styles.lgName}>{m.company}</span>
             <span className={styles.lgSub}>{m.isRecruiter ? 'Recruiter' : 'Employer'}{m.age ? ` · posted ${m.age}` : ''}</span>
@@ -214,11 +241,7 @@ function LargeCard({ job, variant, href, onSelect, actions, applied, appliedAt, 
           <StateChip shortlisted={shortlisted} applied={applied} appliedAt={appliedAt} isNew={m.isNew} />
         </div>
 
-        <H className={styles.lgTitle}>
-          {home
-            ? <TitleLink job={job} href={href} onSelect={onSelect} className={styles.lgLink}>{m.title}</TitleLink>
-            : m.title}
-        </H>
+        <H className={styles.lgTitle}>{m.title}</H>
 
         {payPanel && <div className={styles.lgPayPhone}>{payPanel}</div>}
 
@@ -237,9 +260,8 @@ function LargeCard({ job, variant, href, onSelect, actions, applied, appliedAt, 
   )
 }
 
-/** The large card's yellow action: Apply on the job page, "View job" on home. */
-export function CardApply({ children, onClick, disabled, href, buttonRef }: { children: ReactNode; onClick?: () => void; disabled?: boolean; href?: string; buttonRef?: Ref<HTMLButtonElement> }) {
-  if (href) return <Link href={href} className={styles.apply}>{children}</Link>
+/** The large card's yellow action: Apply on the job page. */
+export function CardApply({ children, onClick, disabled, buttonRef }: { children: ReactNode; onClick?: () => void; disabled?: boolean; buttonRef?: Ref<HTMLButtonElement> }) {
   return <button type="button" ref={buttonRef} className={styles.apply} onClick={onClick} disabled={disabled}>{children}</button>
 }
 
@@ -261,7 +283,11 @@ export function CardAction({ children, onClick }: { children: ReactNode; onClick
 /** The list the compact cards sit in: a column with 8px between cards. */
 export const jobCardListClass = styles.list
 
-/** A quiet text button for a compact card's footer ("Not interested"). */
+/**
+ * A quiet text button at the right end of a compact card's meta line ("Not
+ * interested" on the candidate dashboard). Its 44px tap area spills into the
+ * card's padding, so it adds no height; it sits above the stretched link.
+ */
 export function CardTextAction({ children, onClick, label }: { children: ReactNode; onClick: () => void; label?: string }) {
-  return <button type="button" className={styles.textAction} aria-label={label} onClick={onClick}>{children}</button>
+  return <button type="button" className={styles.textAction} aria-label={label} onClick={(e) => { e.preventDefault(); e.stopPropagation(); onClick() }}>{children}</button>
 }

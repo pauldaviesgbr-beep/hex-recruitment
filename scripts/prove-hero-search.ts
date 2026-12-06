@@ -173,8 +173,8 @@ check(
 // listings collapse to "Chef De Partie", all from one employer.
 
 check(
-  'the role cards are THE shared job card (round 3b), which renders the job’s own title',
-  () => /<JobCard\b[\s\S]*?job=\{job\}/.test(pageCode) && /<JobCard\b[\s\S]*?variant="home"/.test(pageCode),
+  'the role cards are THE shared compact job card (round 3c), which renders the job’s own title',
+  () => /<JobCard\b[\s\S]*?job=\{job\}/.test(pageCode) && !/size="large"|variant="home"/.test(pageCode),
   true
 )
 check(
@@ -182,18 +182,16 @@ check(
   () => /shortJobTitle|truncateTitle|split\('–'\)/.test(pageCode),
   false
 )
-// DESIGN 26 REVERSED ONE HALF OF THIS, AND ROUND 3B KEEPS IT: from 769 the home
-// grid cards clamp the title to two lines, so the grid lines up and the reserve
-// is exact. The phone (compact) cards must still never clamp — the full title
-// stays reachable on the home page itself, as well as on every advert.
+// DESIGN 26 AND ROUND 3B CLAMPED THE HOME GRID'S TITLES TO TWO LINES. ROUND 3C
+// UNDOES IT: the home grid is the compact card at every width, and the compact
+// card never clamps. So nothing on the home page clamps a title any more.
 check(
-  'the compact cards never clamp the title; only the large home card does (round 3b)',
+  'no card on the home page clamps the title (round 3c: the large home card is gone)',
   () => {
     const cardCss = read('components/JobCard.module.css')
-    const compactTitle = (cardCss.match(/(^|\n)\.title\s*\{[^}]*\}/) || [''])[0]
-    return [/line-clamp/.test(compactTitle), /\.largeHome \.lgTitle\s*\{[^}]*-webkit-line-clamp:\s*2/.test(cardCss)]
+    return [/line-clamp/.test(cardCss), /largeHome/.test(cardCss)]
   },
-  [false, true]
+  [false, false]
 )
 
 // ── EVERY CLASS THE PAGE USES HAS A RULE BEHIND IT ─────────────────────────
@@ -233,7 +231,7 @@ check(
   true
 )
 check(
-  'three rows at 390, a 2x2 of four from 769, a 3x2 of six from 1024 (design 26, A)',
+  'three rows at 390, a 2x2 of four from 769, a 3x2 of six from 1024 (design 26, A; round 3c gap 12)',
   () => {
     const base = css.split('@media (min-width: 769px)')[0]
     const desktop = css.split('@media (min-width: 769px)')[1] || ''
@@ -241,7 +239,7 @@ check(
     return [
       /newestRoles\.slice\(0, 3\)\.map/.test(pageCode) && /newestRoles\.slice\(0, 6\)\.map/.test(pageCode) && /\.limit\(6\)/.test(pageCode),
       /\.homeGrid\s*\{\s*display:\s*none/.test(base),
-      /\.homeList\s*\{\s*display:\s*none/.test(desktop) && /\.homeGrid\s*\{[^}]*repeat\(2, minmax\(0, 1fr\)\)/.test(desktop) && /\.homeCardWide\s*\{\s*display:\s*none/.test(desktop),
+      /\.homeList\s*\{\s*display:\s*none/.test(desktop) && /\.homeGrid\s*\{[^}]*repeat\(2, minmax\(0, 1fr\)\);\s*gap:\s*12px/.test(desktop) && /\.homeCardWide\s*\{\s*display:\s*none/.test(desktop),
       /\.homeGrid\s*\{[^}]*repeat\(3, minmax\(0, 1fr\)\)/.test(wide) && /\.homeCardWide\s*\{\s*display:\s*block/.test(wide),
     ]
   },

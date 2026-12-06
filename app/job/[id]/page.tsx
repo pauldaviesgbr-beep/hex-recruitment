@@ -11,7 +11,7 @@ import { useJobs } from '@/lib/JobsContext'
 import { useSavedJobs } from '@/lib/useSavedJobs'
 import { supabase } from '@/lib/supabase'
 import { getTagCategory, WORK_STYLE_TAGS } from '@/lib/jobTags'
-import { formatJobAddress, formatJobLocation, jobPay, jobPayText } from '@/lib/jobCard'
+import { formatJobAddress, formatJobLocation } from '@/lib/jobCard'
 import { useAnalyticsTracking } from '@/hooks/useAnalyticsTracking'
 import styles from './page.module.css'
 import { Ico } from '@/components/icons'
@@ -169,9 +169,9 @@ export default function JobDetailPage() {
     setShowApplyModal(true)
   }
 
-  // The shared pay text (lib/jobCard jobPay, design 17): no pay → null, never
-  // "Competitive salary" (design 26: never, anywhere) and never "£0 per year".
-  const formatSalary = (): string | null => { if (!job) return null; const p = jobPay(job, { full: true }); return p ? jobPayText(p) : null }
+  // The page's own pay text (formatSalary) went with Quick Info and the Job
+  // Details Pay row in round 3c: the header card's pay panel is the only pay
+  // on the page, from lib/jobCard jobCardModel.
 
   const renderDescription = (text: string) => {
     if (typeof window !== 'undefined' && text.includes('<') && text.includes('>')) {
@@ -360,17 +360,8 @@ export default function JobDetailPage() {
             {/* Job Details */}
             <div className={styles.section}>
               <h2 className={styles.sectionTitle}>Job Details</h2>
+              {/* Round 3c: no Pay or Job type rows — the header card has both. */}
               <div className={styles.detailsGrid}>
-                <div className={styles.detailItem}>
-                  <span className={styles.detailLabel}>Pay</span>
-                  <span className={styles.detailValue}>{formatSalary() ?? 'Not stated'}</span>
-                </div>
-                <div className={styles.detailItem}>
-                  <span className={styles.detailLabel}>Job type</span>
-                  <span className={styles.detailValue}>
-                    {Array.isArray(job.employmentType) ? job.employmentType.join(', ') : job.employmentType || 'Not specified'}
-                  </span>
-                </div>
                 <div className={styles.detailItem}>
                   <span className={styles.detailLabel}>Shift & schedule</span>
                   <span className={styles.detailValue}>{job.shiftSchedule || 'Not specified'}</span>
@@ -615,39 +606,12 @@ export default function JobDetailPage() {
             </div>
           </div>
 
-          {/* Sidebar */}
-          <div className={styles.sidebar}>
-            <div className={styles.sidebarSticky}>
-              {/* Quick Info */}
-              <div className={styles.quickInfo}>
-                <h3 className={styles.quickInfoTitle}>Quick Info</h3>
-                <div className={styles.quickInfoItem}>
-                  <span className={styles.quickInfoLabel}>Salary</span>
-                  <span className={styles.quickInfoValue}>{formatSalary() ?? 'Not stated'}</span>
-                </div>
-                <div className={styles.quickInfoItem}>
-                  <span className={styles.quickInfoLabel}>Location</span>
-                  <span className={styles.quickInfoValue}>{job.location}</span>
-                </div>
-                <div className={styles.quickInfoItem}>
-                  <span className={styles.quickInfoLabel}>Job Type</span>
-                  <span className={styles.quickInfoValue}>
-                    {Array.isArray(job.employmentType) ? job.employmentType.join(', ') : job.employmentType || 'N/A'}
-                  </span>
-                </div>
-                <div className={styles.quickInfoItem}>
-                  <span className={styles.quickInfoLabel}>Posted</span>
-                  <span className={styles.quickInfoValue}>{job.postedAt}</span>
-                </div>
-                {job.applicationCount > 0 && (
-                  <div className={styles.quickInfoItem}>
-                    <span className={styles.quickInfoLabel}>Applicants</span>
-                    <span className={styles.quickInfoValue}>{job.applicationCount}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+          {/* QUICK INFO AND THE SIDEBAR ARE GONE (job cards round 3c). The
+              header card already shows pay, place, contract and posted date,
+              and the sidebar Apply card went in round 3b, so nothing was left
+              beside the advert: one column, the advert text capped at 760px.
+              (Quick Info also showed an applicant count when above zero; the
+              design removes it with the box.) */}
         </div>
       </div>
 

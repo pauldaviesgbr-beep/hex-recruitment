@@ -1,5 +1,6 @@
-/* THE JOB CARD — round 3b (design_handoff_job_cards_round_3b, 6 Dec 2026).
-   Values from design/job-cards-round-3b.html. Palette: title blue #1E3A8A,
+/* THE JOB CARD — round 3b (design_handoff_job_cards_round_3b, 6 Dec 2026),
+   with the round 3c tweaks. Values from design/job-cards-round-3b.html and
+   job-cards-round-3c.html. Palette: title blue #1E3A8A,
    navy #0F172A, text #334155, quiet #64748b, border #DFE3EA, pay box #E8EEFB,
    NEW #FFE500, page grey #F6F7F9. Inter. Light only. No emoji, no green ticks. */
 
@@ -168,22 +169,19 @@
   color: #64748b;
 }
 
-/* The dashboards' footer: "N applicants · N views", or "Not interested". */
-.footer {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 44px;
-  margin-top: 2px;
-  padding-right: 12px;
-  border-top: 1px solid #EEF0F4;
-}
-.noSave .footer { padding-right: 0; }
-.footerNote { font-size: 14px; color: #64748b; }
-/* Above the stretched link, so its button is reachable. */
-.footerAction { position: relative; z-index: 1; margin-left: auto; }
+/* ROUND 3C: NO FOOTER ROW ON EITHER DASHBOARD. It made those cards heavier
+   than the board's. "Not interested" sits at the right end of the meta line;
+   the meta text takes the remaining width and may wrap, the button never does. */
+.metaWithAction { display: flex; align-items: center; gap: 8px; }
+.metaText { flex: 1 1 0; min-width: 0; }
+
+/* The employer's own advert: "Posted 3 Aug · 2 applicants · 213 views". */
+.ownerCount { font-weight: 600; color: #0F172A; }
+
+/* A compact card filling a grid cell (the home grid): cards in a row stretch
+   to the tallest, content stays at the top so titles line up across a row. */
+.fill { height: 100%; align-content: start; }
+.fill .title { align-self: start; }
 
 /* ══ LARGE ═════════════════════════════════════════════════════════════════ */
 
@@ -213,7 +211,8 @@
   border-radius: 10px;
   background: #0F172A;
   color: #FFE500;
-  font-size: 15px;
+  /* Round 3c: ONE letter, larger — 17px on the 40px tile, 19px on the 44px. */
+  font-size: 17px;
   font-weight: 700;
   line-height: 1;
 }
@@ -313,67 +312,53 @@
 /* From 768: two columns, the pay panel on the right — so an iPad (Apple
    reviewed at 820) does not get the phone layout stretched wide. */
 @media (min-width: 768px) {
-  .large:not(.largeHome) {
+  .large {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: flex-start;
     gap: 24px;
     padding: 24px 24px 24px 28px;
   }
-  .large:not(.largeHome) .lgMain { flex: 999 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
-  .large:not(.largeHome) .lgPayPhone { display: none; }
-  .large:not(.largeHome) .lgPayWide { display: block; flex: 1 1 220px; min-width: 220px; }
-  .large:not(.largeHome) .lgTitle { font-size: 32px; line-height: 1.12; }
-  .large:not(.largeHome) .lgPay { padding: 18px 20px; }
-  .large:not(.largeHome) .lgPayFig { font-size: 30px; }
-  .large:not(.largeHome) .apply { flex: none; padding: 0 28px; }
-  .large:not(.largeHome) .lgTop .chip { margin-left: 6px; }
+  .large .lgMain { flex: 999 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+  .large .lgPayPhone { display: none; }
+  .large .lgPayWide { display: block; flex: 1 1 220px; min-width: 220px; }
+  .large .lgTitle { font-size: 32px; line-height: 1.12; }
+  .large .lgPay { padding: 18px 20px; }
+  .large .lgPayFig { font-size: 30px; }
+  .large .apply { flex: none; padding: 0 28px; }
+  .large .lgTop .chip { margin-left: 6px; }
 }
 @media (min-width: 1024px) {
-  .large:not(.largeHome) { gap: 28px; padding: 28px 28px 28px 32px; }
-  .large:not(.largeHome) .tile { width: 44px; height: 44px; border-radius: 11px; font-size: 16px; }
-  .large:not(.largeHome) .lgWho { flex: none; }
-  .large:not(.largeHome) .lgName { font-size: 16px; }
-  .large:not(.largeHome) .lgTitle { font-size: 38px; line-height: 1.1; letter-spacing: -0.03em; }
-  .large:not(.largeHome) .lgPayWide { flex: 1 1 240px; }
-  .large:not(.largeHome) .lgPay { padding: 20px 22px; gap: 6px; border-radius: 16px; }
-  .large:not(.largeHome) .lgPayFig { font-size: 34px; line-height: 1.1; }
+  .large { gap: 28px; padding: 28px 28px 28px 32px; }
+  .large .tile { width: 44px; height: 44px; border-radius: 11px; font-size: 19px; }
+  .large .lgWho { flex: none; }
+  .large .lgName { font-size: 16px; }
+  .large .lgTitle { font-size: 38px; line-height: 1.1; letter-spacing: -0.03em; }
+  .large .lgPayWide { flex: 1 1 240px; }
+  .large .lgPay { padding: 20px 22px; gap: 6px; border-radius: 16px; }
+  .large .lgPayFig { font-size: 34px; line-height: 1.1; }
 }
 
-/* The home page's grid card: stacked at every width, a 23px title clamped to
-   two lines — the ONLY place a title may be clamped (the full title is on the
-   advert one tap away). */
-.largeHome { height: 100%; gap: 12px; }
-.largeHome .lgTitle {
-  font-size: 23px;
-  line-height: 1.2;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.largeHome .lgPay { padding: 10px 14px; gap: 2px; }
-.largeHome .lgPayFig { font-size: 22px; }
-.largeHome .facts { font-size: 15px; }
-.largeHome .actions { margin-top: auto; }
-.largeHome .apply, .largeHome .saveLabelled { min-height: 44px; }
-/* View job and Save share ONE row at every width: in a 3-column card (~270px
-   at 1024) the 180px basis pushed Save onto a second row and added ~58px to
-   every card, which the home reserve cannot follow. View job gives way. */
-.largeHome .actions { flex-wrap: nowrap; }
-.largeHome .apply { flex: 1 1 0; min-width: 0; padding: 0 12px; }
-.largeHome .saveLabelled { flex: none; }
-
-/* "Not interested" on the candidate dashboard: a quiet text button, 44px. */
+/* "Not interested" on the candidate dashboard (round 3c): a text button at the
+   right end of the meta line, 600 14px. Its 44px tap area spills into the
+   card's padding (negative vertical margins), so it adds NO height; it sits
+   above the stretched link; its focus ring sits inside it. */
 .textAction {
-  min-height: 44px;
-  padding: 0 4px;
+  position: relative;
+  z-index: 1;
+  flex: none;
+  height: 44px;
+  margin: -12px -4px -12px 0;
+  padding: 0 8px;
   border: 0;
+  border-radius: 8px;
   background: none;
   font: inherit;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
   color: #334155;
   cursor: pointer;
 }
-.textAction:focus-visible { outline: 3px solid #0F172A; outline-offset: 0; border-radius: 6px; }
+.textAction:focus-visible { outline: 3px solid #0F172A; outline-offset: -4px; }

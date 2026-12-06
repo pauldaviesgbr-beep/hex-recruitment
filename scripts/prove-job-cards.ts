@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readdirSync, statSync } from 'node:fs'
 import * as jobCard from '../lib/jobCard'
-import { appliedChipDate, isNewJob, jobCardModel, jobPay, jobPayText, NEW_WITHIN_DAYS, primaryEmploymentType, shortRecruiterName } from '../lib/jobCard'
+import { appliedChipDate, companyInitial, isNewJob, jobCardModel, jobPay, jobPayText, NEW_WITHIN_DAYS, postedDayMonth, primaryEmploymentType, shortRecruiterName } from '../lib/jobCard'
 import { shiftPay, shiftPlace, formatWhen, byStartDate, type TempPost } from '../lib/tempWork'
 import { appPay } from '../lib/appApi'
 // @ts-ignore — a plain .mjs (shared with the drive); tsx loads it as-is
@@ -64,10 +64,17 @@ const job = {
   id: 'j1', title: 'Head Chef Events', company: 'Goldenkeys Recruitment', salaryMin: 50000, salaryMax: 60000, salaryPeriod: 'year',
   location: 'London', area: 'London E9', employmentType: ['Full-time', 'Permanent'], postedAt: 'Today', postedDate: '2026-12-06', tags: [], benefits: null,
 } as any
-check('the card model carries the spec\'s fields: short pay, full pay, label, place, contract, age, "via" without "Recruitment", initials, NEW', () => {
+check('the card model carries the spec\'s fields: short pay, full pay, label, place, contract, age, "via" without "Recruitment", the tile letter, NEW', () => {
   const m = jobCardModel(job, NOW)
-  return [m.title, jobPayText(m.pay), jobPayText(m.payFull), m.payLabel, m.place, m.contract, m.age, m.byLine, m.initials, m.isNew, m.serviceCharge]
-}, ['Head Chef Events', '£50k–£60k a year', '£50,000–£60,000 a year', 'Pay, per year', 'London E9', 'Full-time, Permanent', 'Today', 'via Goldenkeys', 'GR', true, false])
+  return [m.title, jobPayText(m.pay), jobPayText(m.payFull), m.payLabel, m.place, m.contract, m.age, m.byLine, m.initial, m.isNew, m.serviceCharge]
+}, ['Head Chef Events', '£50k–£60k a year', '£50,000–£60,000 a year', 'Pay, per year', 'London E9', 'Full-time, Permanent', 'Today', 'via Goldenkeys', 'G', true, false])
+// Round 3c: the tile is ONE letter, with no exceptions list ("GR" read as nothing).
+check('the tile is the first letter of the name: G, H, T; punctuation skipped; nothing gives a dot', () =>
+  [companyInitial('Goldenkeys Recruitment'), companyInitial('Host Staffing'), companyInitial('Thrive Test Employer'), companyInitial('"the ivy"'), companyInitial('')],
+  ['G', 'H', 'T', 'T', '·'])
+check('the employer card\'s "Posted 3 Aug" reads the calendar date, never shifted by a timezone', () =>
+  [postedDayMonth('2026-08-03'), postedDayMonth('2026-12-31'), postedDayMonth(null), postedDayMonth('Today')],
+  ['3 Aug', '31 Dec', null, null])
 check('a direct employer is named bare; a recruiter is "via"; only a trailing " Recruitment" is dropped', () => [
   jobCardModel({ ...job, company: 'The Ivy', isRecruiterPosting: false }, NOW).byLine,
   jobCardModel({ ...job, company: 'Host Staffing' }, NOW).byLine,
@@ -94,8 +101,9 @@ check('compact title: 600 17 (19 from 768), deep blue, and NEVER clamped or cut'
   t19: /@media \(min-width: 768px\) \{\s*\.title \{ font-size: 19px;/.test(cardCss),
   noClamp: !/line-clamp|text-overflow|white-space:\s*nowrap/.test(rule('title')),
 }), { t17: true, t19: true, noClamp: true })
-check('the ONLY title clamp anywhere is the home grid card\'s two lines', () =>
-  [(cardCss.match(/-webkit-line-clamp/g) || []).length, /\.largeHome \.lgTitle \{[^}]*-webkit-line-clamp:\s*2/.test(cardCss)], [1, true])
+// Round 3c: the large home card (the one clamp) is gone, so NOTHING clamps.
+check('NO title is clamped anywhere: no line-clamp in the card, and no home variant left', () =>
+  [(cardCss.match(/line-clamp/g) || []).length, /largeHome|\bvariant\??:|variant=/.test(cardCss + cardTsx)], [0, false])
 check('the pay box: #E8EEFB, padding 4 9, figure 700 16 tabular; the qualifier is its own quiet span', () => [
   /background:\s*#E8EEFB/i.test(rule('pay')) && /padding:\s*4px 9px/.test(rule('pay')),
   /font-size:\s*16px/.test(rule('payFig')) && /font-weight:\s*700/.test(rule('payFig')) && /tabular-nums/.test(rule('payFig')),
@@ -113,8 +121,27 @@ check('THE TAP TARGETS: the card is an <article>, the title link is stretched ov
   /\.link::after \{[^}]*position:\s*absolute;\s*inset:\s*0/.test(cardCss),
   /width:\s*44px/.test(rule('save')) && /height:\s*44px/.test(rule('save')) && /position:\s*relative/.test(rule('save')) && /z-index:\s*1/.test(rule('save')),
   /className=\{styles\.save\}[\s\S]{0,200}aria-pressed=\{!!saved\}[\s\S]{0,300}e\.stopPropagation\(\)/.test(cardTsx),
-  /position:\s*relative/.test(rule('footerAction')) && /z-index:\s*1/.test(rule('footerAction')),
+  /position:\s*relative/.test(rule('textAction')) && /z-index:\s*1/.test(rule('textAction')),
 ], [true, true, true, true, true])
+// Round 3c: no footer row. "Not interested" sits at the right end of the meta
+// line, and its 44px tap area spills into the padding so it adds no height.
+check('"Not interested": 600 14px, 44px tall, negative vertical margins (adds no height), never wraps, focus ring inside; the meta text takes the rest', () => [
+  /height:\s*44px/.test(rule('textAction')) && /margin:\s*-12px -4px -12px 0/.test(rule('textAction')),
+  /font-size:\s*14px/.test(rule('textAction')) && /font-weight:\s*600/.test(rule('textAction')) && /white-space:\s*nowrap/.test(rule('textAction')) && /flex:\s*none/.test(rule('textAction')),
+  /\.textAction:focus-visible \{[^}]*outline-offset:\s*-4px/.test(cardCss),
+  /display:\s*flex/.test(rule('metaWithAction')) && /flex:\s*1 1 0/.test(rule('metaText')) && /min-width:\s*0/.test(rule('metaText')),
+  /footer/i.test(cardCss) || /footerNote|footerAction/.test(cardTsx),
+], [true, true, true, true, false])
+check('the employer\'s own advert: "Posted {date} · N applicants · N views", counts 600 navy, and no "via"', () => {
+  const cc = cardTsx.slice(cardTsx.indexOf('function CompactCard'), cardTsx.indexOf('function Pin'))
+  const own = cc.slice(cc.indexOf('if (ownerStats)'), cc.indexOf('} else {'))
+  return [/Posted \{posted\}/.test(own), (own.match(/styles\.ownerCount/g) || []).length, /byLine|meta\b/.test(own),
+    /font-weight:\s*600/.test(rule('ownerCount')) && /#0F172A/i.test(rule('ownerCount'))]
+}, [true, 2, false, true])
+check('the tile letter: 17px on the 40px tile, 19px on the 44px one', () => [
+  /width:\s*40px/.test(rule('tile')) && /font-size:\s*17px/.test(rule('tile')),
+  /\.large \.tile \{ width: 44px; height: 44px; border-radius: 11px; font-size: 19px; \}/.test(cardCss),
+], [true, true])
 check('the list: 8px between cards; one 760 column from 768 (no box around it)', () => [
   /gap:\s*8px/.test(rule('list')),
   /@media \(min-width: 768px\) \{\s*\.list \{ max-width: 760px;/.test(cardCss),
@@ -122,8 +149,8 @@ check('the list: 8px between cards; one 760 column from 768 (no box around it)',
 ], [true, true, false])
 check('large: stacked on a phone; two columns with the pay panel on the right from 768; 38px title from 1024', () => [
   /\.lgPayWide \{ display: none; \}/.test(cardCss),
-  /@media \(min-width: 768px\) \{[\s\S]*?\.large:not\(\.largeHome\) \.lgPayWide \{ display: block;/.test(cardCss),
-  /@media \(min-width: 1024px\) \{[\s\S]*?\.large:not\(\.largeHome\) \.lgTitle \{ font-size: 38px;/.test(cardCss),
+  /@media \(min-width: 768px\) \{[\s\S]*?\.large \.lgPayWide \{ display: block;/.test(cardCss),
+  /@media \(min-width: 1024px\) \{[\s\S]*?\.large \.lgTitle \{ font-size: 38px;/.test(cardCss),
 ], [true, true, true])
 
 // ── WHERE IT IS USED ───────────────────────────────────────────────────────
@@ -136,13 +163,30 @@ check('the board, the list-and-detail pages and Saved lay cards in jobCardListCl
 ], [[], false])
 check('every list a candidate can save from offers the bookmark (board, city, sector, Recommended, Saved)', () =>
   ['app/jobs/page.tsx', 'app/jobs/sector/[sector]/page.tsx', 'app/jobs/[city]/page.tsx', 'app/jobs/recommended/page.tsx', 'app/saved-jobs/page.tsx'].filter(f => !/onToggleSave=/.test(noComments(read(f)))), [])
-check('the job page header IS the large card; the home grid is the large home card', () => [
-  /<JobCard[\s\S]{0,80}size="large"/.test(noComments(read('app/job/[id]/page.tsx'))),
-  /<JobCard[\s\S]{0,120}size="large"[\s\S]{0,40}variant="home"/.test(noComments(read('app/HomeClient.tsx'))),
-], [true, true])
-check('the dashboards: "Not interested" is a footer text button (no ×); the employer card counts applicants', () => {
+check('the job page header IS the large card; the home grid is the COMPACT card, filling its cell, with the bookmark (round 3c)', () => {
+  const home = noComments(read('app/HomeClient.tsx'))
+  const grid = home.slice(home.indexOf('styles.homeGrid'))
+  return [
+    /<JobCard[\s\S]{0,80}size="large"/.test(noComments(read('app/job/[id]/page.tsx'))),
+    /size="large"|variant=|CardApply|View job/.test(home),
+    /<JobCard[\s\S]{0,80}\bfill\b[\s\S]{0,120}onToggleSave=/.test(grid),
+    /height:\s*100%/.test(rule('fill')) && /align-content:\s*start/.test(rule('fill')) && /\.fill \.title \{ align-self: start; \}/.test(cardCss),
+  ]
+}, [true, false, true, true])
+check('the job page: no Quick Info and no sidebar at any width; one column; Job Details without Pay or Job type; advert text capped at 760', () => {
+  const page = noComments(read('app/job/[id]/page.tsx')), css = noComments(read('app/job/[id]/page.module.css'))
+  return [
+    /Quick Info|quickInfo|styles\.sidebar/.test(page + css),
+    /\.contentGrid \{\s*display: block;\s*\}/.test(css) && !/grid-template-columns: 1fr 320px/.test(css),
+    /detailLabel\}>Pay<|detailLabel\}>Job type</.test(page),
+    /detailLabel\}>Shift & schedule<[\s\S]*detailLabel\}>Work location</.test(page),
+    /\.section > \* \{ max-width: 760px; \}/.test(css),
+  ]
+}, [false, true, false, true, true])
+check('the dashboards: "Not interested" is a meta-line text button (no ×, no footer); the employer card passes its counts as ownerStats', () => {
   const dash = noComments(read('app/dashboard/page.tsx')), emp = noComments(read('app/employer/dashboard/page.tsx'))
-  return [/footerAction=\{<CardTextAction[\s\S]{0,120}>Not interested<\/CardTextAction>\}/.test(dash), /recDismiss|&times;/.test(dash + read('app/dashboard/page.module.css')), /footerNote=\{`[^`]*applicant/.test(emp)]
+  return [/metaAction=\{<CardTextAction[\s\S]{0,120}>Not interested<\/CardTextAction>\}/.test(dash), /recDismiss|&times;|footerAction|footerNote/.test(dash + emp + read('app/dashboard/page.module.css')),
+    /ownerStats=\{\{ applicants: job\.application_count \|\| 0, views: job\.views \|\| 0 \}\}/.test(emp)]
 }, [true, false, true])
 
 // ── THE CLASS CHECK: no job surface renders an image ───────────────────────
@@ -219,7 +263,11 @@ check('the advert pages show whole figures; cards and rows keep the short form',
 ], ['£42,000–£48,000 a year', '£17.85–£20 an hour', '£42k–£48k a year'])
 check('every advert view asks for the full form, and none for the short one', () => {
   const ADVERTS = ['app/job/[id]/page.tsx', 'app/jobs/page.tsx', 'components/JobDetailModal.tsx', 'app/saved-jobs/page.tsx', 'app/jobs/recommended/page.tsx', 'app/jobs/sector/[sector]/page.tsx', 'app/jobs/[city]/page.tsx']
-  return ADVERTS.filter(f => { const s = noComments(read(f)); return !/jobPay\(\w+, \{ full: true \}\)/.test(s) || /jobPay\((job|selectedJob)\)/.test(s) })
+  // Round 3c: the job page's ONLY pay is the large card's panel (Quick Info and
+  // the Job Details Pay row are gone), which reads payFull from jobCardModel —
+  // so for that page "asks for the full form" means "draws the large card".
+  const asksFull = (f: string, s: string) => /jobPay\(\w+, \{ full: true \}\)/.test(s) || (f === 'app/job/[id]/page.tsx' && /<JobCard[\s\S]{0,80}size="large"/.test(s) && /payFull: jobPay\(job, \{ full: true \}\)/.test(noComments(read('lib/jobCard.ts'))))
+  return ADVERTS.filter(f => { const s = noComments(read(f)); return !asksFull(f, s) || /jobPay\((job|selectedJob)\)/.test(s) })
 }, [])
 check('pay is required: no "hide salary" option or tag on post-job, its preview uses the shared formatter, and formatJobSalary is gone', () => {
   const pj = noComments(read('app/post-job/page.tsx'))

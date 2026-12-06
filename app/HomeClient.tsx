@@ -8,7 +8,7 @@ import ThriveMark from '@/components/ThriveMark'
 import { supabase } from '@/lib/supabase'
 import { supabaseJobToJob } from '@/lib/types'
 import type { Job } from '@/lib/mockJobs'
-import JobCard, { CardApply, CardSave, jobCardListClass } from '@/components/JobCard'
+import JobCard, { jobCardListClass } from '@/components/JobCard'
 import { useSavedJobs } from '@/lib/useSavedJobs'
 import { Ico } from '@/components/icons'
 import { EMPLOYER_COHORT_CAP } from '@/lib/constants/cohort'
@@ -269,17 +269,17 @@ export default function HomeClient({ initialSpotsRemaining }: { initialSpotsRema
             </div>
             {/* THE TEXT-LED HOME CARDS (design 26, A). No image, no logo,
                 the shared pay text ("£42k a year", never "£42k/year").
-                PHONE: three 1b rows in one boxed list, line 3 "via {recruiter}
-                · age". FROM 769: the 1a card at a fixed 248px — 2x2, then 3x2
-                from 1024 — with the title clamped to two lines (design's call:
-                the fixed height is what makes the reserve below exact). The
-                full title is still on the phone rows and on every advert.
+                (Design 26's fixed-height 1a card and its two-line clamp are
+                gone; see round 3c below.)
                 NOT TRUNCATED AT THE EN DASH anywhere: 40 live listings would
                 collapse to "Chef De Partie". */}
-            {/* ROUND 3B. PHONE: three compact cards, the board's own card.
-                FROM 769: the LARGE card's home variant — stacked, a 23px title
-                clamped to two lines (the only clamp anywhere; the full title is
-                one tap away) and "View job" in place of Apply. */}
+            {/* ROUND 3C. THE COMPACT CARD AT EVERY WIDTH — the board's own
+                card, bookmark included, so the home page shows exactly what the
+                board shows. PHONE: three rows. FROM 769: two columns (2x2),
+                three from 1024 (3x2), gap 12. Cards in a row stretch to the
+                tallest with content at the top, so titles line up. No "View
+                job": the whole card is the link. NO TITLE IS CLAMPED — round
+                3b's large home card was the one clamp, and it is gone. */}
             <div className={`${jobCardListClass} ${styles.homeList}`}>
               {newestRoles.slice(0, 3).map(job => (
                 <JobCard
@@ -295,12 +295,9 @@ export default function HomeClient({ initialSpotsRemaining }: { initialSpotsRema
                 <div key={job.id} className={i >= 4 ? styles.homeCardWide : undefined}>
                   <JobCard
                     job={job}
-                    size="large"
-                    variant="home"
-                    actions={<>
-                      <CardApply href={`/job/${job.id}`}>View job</CardApply>
-                      <CardSave saved={isSaved(job.id)} onToggle={() => toggleSave(job.id)} />
-                    </>}
+                    fill
+                    saved={isSaved(job.id)}
+                    onToggleSave={j => toggleSave(j.id)}
                   />
                 </div>
               ))}

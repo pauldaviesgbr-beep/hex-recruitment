@@ -871,14 +871,15 @@ export default function DashboardPage() {
                     <div className={styles.recScroller} ref={recScrollerRef}>
                       {recommendedJobs.map(job => (
                         // Design 26: Save in the 1a corner (the board's own save,
-                        // lib/useSavedJobs), "Not interested" as a text button at
-                        // the right of the footer. The grey × circle is gone.
+                        // lib/useSavedJobs). Round 3c: "Not interested" is a text
+                        // button at the right end of the META LINE — no footer
+                        // row, and it adds no height. The grey × circle is gone.
                         <div key={job.id} className={styles.recItem}>
                           <JobCard
                             job={job}
                             saved={isSaved(job.id)}
                             onToggleSave={j => toggleSave(j.id)}
-                            footerAction={<CardTextAction label={`Not interested in ${job.title}`} onClick={() => dismissJob(job.id)}>Not interested</CardTextAction>}
+                            metaAction={<CardTextAction label={`Not interested in ${job.title}`} onClick={() => dismissJob(job.id)}>Not interested</CardTextAction>}
                           />
                         </div>
                       ))}

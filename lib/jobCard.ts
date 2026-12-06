@@ -169,10 +169,27 @@ export function shortRecruiterName(company: string): string {
   return company.replace(/\s+Recruitment$/i, '')
 }
 
-/** "GK" for the large card's tile: the first letters of the first two words. */
-export function companyInitials(company: string): string {
-  const words = company.replace(/[^\p{L}\p{N}\s&]/gu, ' ').split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w))
-  return words.slice(0, 2).map(w => w[0].toUpperCase()).join('') || '·'
+/**
+ * The large card's tile (round 3c): the FIRST LETTER of the name — G for
+ * Goldenkeys Recruitment, H for Host Staffing, T for Thrive Test Employer.
+ * Round 3b took the first letters of two words, which gave "GR" (read as
+ * nothing); "GK" would have needed an exceptions list for one company.
+ */
+export function companyInitial(company: string): string {
+  const m = company.match(/[\p{L}\p{N}]/u)
+  return m ? m[0].toLocaleUpperCase('en-GB') : '·'
+}
+
+/**
+ * "3 Aug" — the employer dashboard's "Posted 3 Aug" (round 3c), from postedDate
+ * (the YYYY-MM-DD the mapper derives from posted_at). Read as a calendar date,
+ * not a moment, so no timezone can move it a day.
+ */
+export function postedDayMonth(postedDate: string | null | undefined): string | null {
+  if (!postedDate || !/^\d{4}-\d{2}-\d{2}/.test(postedDate)) return null
+  const d = new Date(`${postedDate.slice(0, 10)}T12:00:00Z`)
+  if (Number.isNaN(d.getTime())) return null
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 }
 
 /**
@@ -181,7 +198,7 @@ export function companyInitials(company: string): string {
  * JobCardLink, and they had). No image, no logo, anywhere a job appears.
  *
  * Compact: title → [pay box] place · contract → [chip] age · via recruiter.
- * Large:   tile + recruiter → title → pay panel (full figure) → facts.
+ * Large:   tile (one letter) + recruiter → title → pay panel (full figure) → facts.
  *
  * serviceCharge comes from lib/salaryQualifier and is EARNED PER ADVERT from
  * the advert's own words (61 of 121 on 6 Dec 2026). The board, the job page and
@@ -204,7 +221,8 @@ export type JobCardModel = {
   isRecruiter: boolean
   /** "via Goldenkeys" for a recruiter, the bare name for a direct employer. */
   byLine: string | null
-  initials: string
+  /** The tile's one letter. */
+  initial: string
   isNew: boolean
 }
 
@@ -229,7 +247,7 @@ export function jobCardModel(job: Job, now: Date = new Date()): JobCardModel {
     company,
     isRecruiter,
     byLine: company ? (isRecruiter ? `via ${shortRecruiterName(company)}` : company) : null,
-    initials: companyInitials(company),
+    initial: companyInitial(company),
     isNew: isNewJob(job.postedDate, now),
   }
 }
