@@ -155,10 +155,14 @@ struct SkeletonCards: View {
 
 extension View {
     /// A card row inside a List: no separator, page background, 16px sides.
+    /// 4pt above and below, so 8pt between the round 3b compact cards — the
+    /// only callers (Jobs and Saved). This is the ONE cardRow: a second one was
+    /// declared further down this file in 4001f7d, an invalid redeclaration,
+    /// and iOS build #32 failed to compile. swiftdecl:prove now guards it.
     func cardRow() -> some View {
         self.listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
     }
     func plainRow() -> some View {
         self.listRowSeparator(.hidden)
@@ -253,16 +257,6 @@ struct PadSplit<Sidebar: View, Detail: View>: View {
                 }
             }
         }
-    }
-}
-
-/// A compact job card as a List row (round 3b): 4pt above and below, so 8pt
-/// between cards, 16pt either side, no separator, the page showing through.
-extension View {
-    func cardRow() -> some View {
-        self.listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
     }
 }
 

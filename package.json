@@ -80,6 +80,7 @@
     "navheight:prove": "node scripts/prove-mobile-header-clearance.mjs",
     "iosshell:prove": "node scripts/prove-ios-shell.mjs",
     "iosassets:prove": "node scripts/prove-ios-assets.mjs",
+    "swiftdecl:prove": "node scripts/prove-swift-declarations.mjs",
     "ogtype:prove": "npx tsx scripts/prove-og-content-type.ts",
     "salaryqualifier:prove": "npx tsx scripts/prove-salary-qualifier.ts",
     "signedimage:prove": "node scripts/prove-signed-image-fallback.mjs",
