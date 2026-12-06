@@ -17,7 +17,7 @@ import { getTagCategory } from '@/lib/jobTags'
 import { Boost } from '@/lib/boostTypes'
 import CompanyReviewsSummary from '@/components/CompanyReviewsSummary'
 import JobCard from '@/components/JobCard'
-import rowStyles from '@/components/JobRow.module.css'
+import { jobCardListClass } from '@/components/JobCard'
 import { formatJobAddress, jobPay, jobPayText } from '@/lib/jobCard'
 import { WORK_TYPES } from '@/lib/workTypes'
 import { annualisedOrNull } from '@/lib/salaryInput'
@@ -135,6 +135,8 @@ function JobsPageContent() {
   const [applicationStatus, setApplicationStatus] = useState<string | null>(null)
   const [shortlistedJobIds, setShortlistedJobIds] = useState<Set<string>>(new Set())
   const [appliedJobIds, setAppliedJobIds] = useState<Set<string>>(new Set())
+  // job id → the application's created_at, for the card's "APPLIED 2 DEC" chip.
+  const [appliedAtById, setAppliedAtById] = useState<Map<string, string>>(new Map())
   const [boostedJobIds, setBoostedJobIds] = useState<Set<string>>(new Set())
   const [quickWorkStyle, setQuickWorkStyle] = useState<string | null>(null)
   const [quickExperienceLevel, setQuickExperienceLevel] = useState<string>('')
@@ -200,14 +202,17 @@ function JobsPageContent() {
         if (shortlisted) {
           setShortlistedJobIds(new Set(shortlisted.map((r: any) => r.job_id)))
         }
-        // Load all applied job IDs for the candidate (for "Applied ✓" badge on cards)
+        // Load all applied job IDs for the candidate — and WHEN, in the same
+        // query, for the card's "APPLIED 2 DEC" chip (one query per page, never
+        // one per card).
         if (session.user.user_metadata?.role !== 'employer') {
           const { data: applied } = await supabase
             .from('job_applications')
-            .select('job_id')
+            .select('job_id, created_at')
             .eq('candidate_id', session.user.id)
           if (applied) {
             setAppliedJobIds(new Set(applied.map((r: any) => r.job_id)))
+            setAppliedAtById(new Map(applied.map((r: any) => [r.job_id, r.created_at])))
           }
         }
       }
@@ -1225,9 +1230,9 @@ function JobsPageContent() {
             </button>
           </div>
         ) : filteredJobs.length > 0 ? (
-          // The 1b list: full width below 768, one 760 box from 768
-          // (components/JobRow.module.css). Was a 1/2/3-column photo grid.
-          <div className={rowStyles.list} ref={listRef}>
+          // Round 3b: separate compact cards, 8px apart, a 760 column from 768
+          // (components/JobCard.module.css). Was the 1b row list.
+          <div className={jobCardListClass} ref={listRef}>
             {filteredJobs.map(job => (
               <JobCard
                 key={job.id}
@@ -1236,6 +1241,7 @@ function JobsPageContent() {
                 saved={isSaved(job.id)}
                 onToggleSave={j => { if (!isSaved(j.id)) trackClickEvent(j.id, 'save_click'); toggleSave(j.id) }}
                 applied={appliedJobIds.has(job.id)}
+                appliedAt={appliedAtById.get(job.id)}
                 shortlisted={shortlistedJobIds.has(job.id)}
                 boosted={boostedJobIds.has(job.id)}
               />

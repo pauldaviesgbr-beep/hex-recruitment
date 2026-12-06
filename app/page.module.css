@@ -324,7 +324,10 @@
    FROM 769: the 1a card (variant="home", a fixed 248px), 2x2 to 1023 and
    3x2 from 1024. The fifth and sixth are hidden below 1024 rather than not
    fetched — one query either way. */
-.heroRolesInner .homeList { width: auto; margin: 0; border: 1px solid #DFE3EA; border-radius: 16px; overflow: hidden; }
+/* Round 3b: the phone's three compact cards are separate cards (the board's
+   own list, components/JobCard.module.css .list), so the boxed-list border is
+   gone; the margin reset keeps them inside the 16px gutter. */
+.heroRolesInner .homeList { margin: 0; }
 .homeGrid { display: none; }
 
 /* ── THE BOTTOM CALL TO ACTION ────────────────────────────────────────────
@@ -473,7 +476,7 @@
   .heroRolesInner { padding: 0 40px; }
 
   .heroRolesInner .homeList { display: none; }
-  .homeGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .homeGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .homeCardWide { display: none; }
 }
 
@@ -1055,8 +1058,10 @@
   .demoText { text-align: center; }
 }
 
-/* ── 3x2 FROM 1024 (design 26, A) ── */
-@media (min-width: 1024px) {
+/* ── 3x2 FROM 1200 (job cards round 3c answers, 6 Dec 2026). It was 1024
+   (design 26, A); at 1024 three compact cards are too narrow and titles ran
+   to three lines (238px cards), so the 2x2 now runs from 769 to 1199. ── */
+@media (min-width: 1200px) {
   .homeGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .homeCardWide { display: block; }
 }
@@ -1083,9 +1088,55 @@
    board changes shape. From 769: 636.19px at both 820 and 1280 (design's 632
    assumed 64px of section padding; it is 68), and fixed, because the 1a home
    card is a fixed 248px. */
+/* JOB CARDS ROUND 3B (6 Dec 2026): THE HOME CARD IS NO LONGER A FIXED HEIGHT,
+   SO FROM 769 THE RESERVE MOVES WITH THE DATA TOO. The large home card is
+   ~315–363px depending on its place line, its pay panel's service-charge line
+   and its width; the old 1a card was a fixed 248px, which is what once made
+   one number right at 2x2 and 3x2. Now each band has its own measurement,
+   taken on the preview on 6 Dec 2026 with the roles AND the live-roles
+   sentence landed:
+
+     360–390   569.97  (3 compact cards)    -> 570, exact
+     414–768   534                           -> 36px spare, no shift
+     769       838.53                        -> shifts 47px (narrow tablet edge)
+     820–1023  791.94  (2x2)                 -> 792, exact at Apple's 820
+     1024      886.53  (3x2, narrowest)      -> 887, the band's maximum:
+     1050–1199 859.53 → 818.94                  spare space, never a shift
+     1200+     818.94  (3x2)                 -> 819, exact
+
+   Over-reserving leaves space under the grid; under-reserving makes the page
+   jump. Where one number cannot be exact for a whole band, it takes the
+   maximum unless an exact figure at a width people actually use (390, 820,
+   1280) matters more. RE-MEASURE ALL FOUR WHEN THE NEWEST JOBS CHANGE SHAPE. */
+/* JOB CARDS ROUND 3C (6 Dec 2026): THE HOME GRID IS THE COMPACT CARD, so the
+   section is ~300px shorter from 769. Measured on the preview for 1f286bc as
+   the section's NATURAL height — the reserve lifted for one read, because a
+   min-height section can never render shorter than its reserve, so its
+   rendered height alone could not show over-reserving (the 3b drive's check
+   had exactly that blind spot):
+
+     360–390   569.97  (3 compact cards, unchanged)   -> 570, exact
+     414       527.53 / 768  486.19                   -> spare space, no shift
+     769       514.19                                 -> shifts 24px (narrow tablet edge)
+     820       489.50  (2x2)                          -> 490, exact at Apple's 820
+     1023      465.25                                 -> 25px spare
+     1200+     509.75  (3x2)                          -> 510, exact at 1280
+
+   ROUND 3C ANSWERS (6 Dec 2026): 2x2 NOW RUNS TO 1199, 3x2 FROM 1200. The
+   1024–1199 band re-measured on the preview for 830a3d1, natural heights:
+     1024      465.25  (2x2)                          -> 466, exact, the band's maximum
+     1100      465.25                                 -> exact
+     1199      416.31                                 -> 50px spare, never a shift
+   (The other three bands did not move: 570 / 490 / 510 measured again.) */
 @media (max-width: 768px) {
-  .heroRolesSection { min-height: 534px; }
+  .heroRolesSection { min-height: 570px; }
 }
-@media (min-width: 769px) {
-  .heroRolesSection { min-height: 637px; }
+@media (min-width: 769px) and (max-width: 1023px) {
+  .heroRolesSection { min-height: 490px; }
+}
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .heroRolesSection { min-height: 466px; }
+}
+@media (min-width: 1200px) {
+  .heroRolesSection { min-height: 510px; }
 }

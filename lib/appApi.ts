@@ -15,6 +15,7 @@ import { createClient, type SupabaseClient, type User } from '@supabase/supabase
 import type { NextRequest } from 'next/server'
 import { supabaseJobToJob } from '@/lib/types'
 import { jobPay, jobPayText, payThousands, formatJobLocation } from '@/lib/jobCard'
+import { salaryIncludesServiceCharge } from '@/lib/salaryQualifier'
 import { resolveJobArea, regionName } from '@/lib/areas'
 import { formatMoney } from '@/lib/money'
 
@@ -75,6 +76,11 @@ export type AppJob = {
   town: string             // "Deptford": the row's place
   category: string | null  // for "See similar jobs" on a closed job
   aboutBlocks: { kind: 'heading' | 'text'; text: string }[]
+  // Job cards round 3b: does the pay include a service charge, on the evidence
+  // of the advert's own words? The SAME helper the website's card asks
+  // (lib/salaryQualifier), so the app and the site cannot disagree. A NEW
+  // field: the live build ignores it until the app card ships (phase 3).
+  serviceCharge: boolean
 }
 
 // Regions resolved from a place name are cached per server instance: the
@@ -220,6 +226,7 @@ export async function toAppJob(row: any): Promise<AppJob> {
     benefits: (row.benefits || []).map(plainText).filter(Boolean),
     url: `https://thrivecareer.co.uk/job/${row.id}`,
     ...appPay(row),
+    serviceCharge: hasPay && salaryIncludesServiceCharge(row),
     facts: (Array.isArray(row.employment_type) ? row.employment_type : [row.employment_type])
       .filter(Boolean)
       .map((t: string) => String(t).replace('-', ' ')),

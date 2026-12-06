@@ -6,8 +6,7 @@ import { useRouter } from 'next/navigation'
 import Header from '@/components/Header'
 import JobsChips from '@/components/JobsChips'
 import JobDetailModal from '@/components/JobDetailModal'
-import JobRow from '@/components/JobRow'
-import rowStyles from '@/components/JobRow.module.css'
+import JobCard, { jobCardListClass } from '@/components/JobCard'
 import JobPostingSchema from '@/components/JobPostingSchema'
 import ApplyNowModal from '@/components/ApplyNowModal'
 import { Job } from '@/lib/mockJobs'
@@ -367,18 +366,20 @@ export default function RecommendedJobsPage() {
               <div className={styles.splitLayout}>
                 {/* LEFT PANEL - Job List */}
                 <div className={styles.jobListPanel} ref={listRef}>
-                  {/* The text-led 1b rows (components/JobRow): no logo, no
+                  {/* The round 3b compact cards (components/JobCard): no logo, no
                       image (design 25, 15 Nov 2026). NOTHING WHERE THE NUMBER
                       WAS when the candidate told us nothing to match on — see
                       the note on the detail banner below; one rule, two
                       render sites, the same condition as the dashboard. */}
-                  <div className={rowStyles.list}>
+                  <div className={jobCardListClass}>
                     {recommendedJobs.map(job => (
-                      <JobRow
+                      <JobCard
                         key={job.id}
                         job={job}
                         onSelect={() => selectJob(job)}
                         selected={selectedJob?.id === job.id}
+                        saved={isSaved(job.id)}
+                        onToggleSave={j => { if (!isSaved(j.id)) trackClickEvent(j.id, 'save_click'); toggleSave(j.id) }}
                         shortlisted={shortlistedJobIds.has(job.id)}
                         tag={showMatchPercent(job) ? `${job.matchPercentage}% match` : undefined}
                       />

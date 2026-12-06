@@ -173,8 +173,8 @@ check(
 // listings collapse to "Chef De Partie", all from one employer.
 
 check(
-  'the role cards are the shared text-led components, which render the job’s own title (design 26, A)',
-  () => /<JobRow[\s\S]*?job=\{job\}/.test(pageCode) && /<JobCardLink[\s\S]*?variant="home"/.test(pageCode),
+  'the role cards are THE shared compact job card (round 3c), which renders the job’s own title',
+  () => /<JobCard\b[\s\S]*?job=\{job\}/.test(pageCode) && !/size="large"|variant="home"/.test(pageCode),
   true
 )
 check(
@@ -182,19 +182,16 @@ check(
   () => /shortJobTitle|truncateTitle|split\('–'\)/.test(pageCode),
   false
 )
-// DESIGN 26 REVERSED ONE HALF OF THIS: from 769 the home cards are a FIXED
-// 248px and clamp the title to two lines, so the grid lines up and the reserve
-// is exact. The phone rows must still never clamp — the full title stays
-// reachable on the home page itself, as well as on every advert.
+// DESIGN 26 AND ROUND 3B CLAMPED THE HOME GRID'S TITLES TO TWO LINES. ROUND 3C
+// UNDOES IT: the home grid is the compact card at every width, and the compact
+// card never clamps. So nothing on the home page clamps a title any more.
 check(
-  'the phone rows never clamp the title; only the fixed-height 1a home card does (design 26)',
+  'no card on the home page clamps the title (round 3c: the large home card is gone)',
   () => {
-    const rowCss = read('components/JobRow.module.css')
-    const cardCss = read('components/JobTypeCard.module.css')
-    const rowTitle = (rowCss.match(/\.title\s*\{[^}]*\}/) || [''])[0]
-    return [/line-clamp/.test(rowTitle), /\[data-variant='home'\] \.title\s*\{[^}]*-webkit-line-clamp:\s*2/.test(cardCss)]
+    const cardCss = read('components/JobCard.module.css')
+    return [/line-clamp/.test(cardCss), /largeHome/.test(cardCss)]
   },
-  [false, true]
+  [false, false]
 )
 
 // ── EVERY CLASS THE PAGE USES HAS A RULE BEHIND IT ─────────────────────────
@@ -234,15 +231,15 @@ check(
   true
 )
 check(
-  'three rows at 390, a 2x2 of four from 769, a 3x2 of six from 1024 (design 26, A)',
+  'three rows at 390, a 2x2 of four from 769, a 3x2 of six from 1200 (round 3c answers; gap 12)',
   () => {
     const base = css.split('@media (min-width: 769px)')[0]
     const desktop = css.split('@media (min-width: 769px)')[1] || ''
-    const wide = css.split('@media (min-width: 1024px)')[1] || ''
+    const wide = css.split('@media (min-width: 1200px)')[1] || ''
     return [
       /newestRoles\.slice\(0, 3\)\.map/.test(pageCode) && /newestRoles\.slice\(0, 6\)\.map/.test(pageCode) && /\.limit\(6\)/.test(pageCode),
       /\.homeGrid\s*\{\s*display:\s*none/.test(base),
-      /\.homeList\s*\{\s*display:\s*none/.test(desktop) && /\.homeGrid\s*\{[^}]*repeat\(2, minmax\(0, 1fr\)\)/.test(desktop) && /\.homeCardWide\s*\{\s*display:\s*none/.test(desktop),
+      /\.homeList\s*\{\s*display:\s*none/.test(desktop) && /\.homeGrid\s*\{[^}]*repeat\(2, minmax\(0, 1fr\)\);\s*gap:\s*12px/.test(desktop) && /\.homeCardWide\s*\{\s*display:\s*none/.test(desktop),
       /\.homeGrid\s*\{[^}]*repeat\(3, minmax\(0, 1fr\)\)/.test(wide) && /\.homeCardWide\s*\{\s*display:\s*block/.test(wide),
     ]
   },
@@ -255,17 +252,19 @@ check(
 // computed value did not move. They are now the LAST rules in the file, and
 // this asserts exactly that — order, not the numbers, so re-measuring a
 // reserve (which the sheet instructs) never turns it red.
+// Round 3b (6 Dec 2026): the home card is no longer a fixed height, so the
+// reserve is FOUR bands that do not overlap — phone, 2x2, narrow 3x2, wide 3x2.
 check(
-  'the two home reserves are the last heroRolesSection rules in the file: phone, then 769+',
+  'the four home reserves are the last heroRolesSection rules in the file, in band order, with no gap between bands',
   () => {
     const flat = css.replace(/\r\n/g, '\n')
-    const iPhone = flat.lastIndexOf('@media (max-width: 768px) {\n  .heroRolesSection { min-height:')
-    const iWide = flat.lastIndexOf('@media (min-width: 769px) {\n  .heroRolesSection { min-height:')
+    const at = (q: string) => flat.lastIndexOf(`@media ${q} {\n  .heroRolesSection { min-height:`)
+    const i = [at('(max-width: 768px)'), at('(min-width: 769px) and (max-width: 1023px)'), at('(min-width: 1024px) and (max-width: 1199px)'), at('(min-width: 1200px)')]
     const lastMention = flat.lastIndexOf('.heroRolesSection')
     const declared = (flat.match(/\.heroRolesSection\s*\{\s*min-height:/g) || []).length
-    return [iPhone > -1, iWide > iPhone, lastMention > iWide && lastMention < iWide + 80, declared]
+    return [i.every(x => x > -1), i.every((x, k) => k === 0 || x > i[k - 1]), lastMention > i[3] && lastMention < i[3] + 80, declared]
   },
-  [true, true, true, 2]
+  [true, true, true, 4]
 )
 // THE FOUNDING COUNT COMES WITH THE PAGE (design 26, round 2 follow-up): it
 // landed ~6s after first paint on the iPad, because the browser fetched a

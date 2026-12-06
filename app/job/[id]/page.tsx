@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import Header from '@/components/Header'
@@ -11,11 +11,12 @@ import { useJobs } from '@/lib/JobsContext'
 import { useSavedJobs } from '@/lib/useSavedJobs'
 import { supabase } from '@/lib/supabase'
 import { getTagCategory, WORK_STYLE_TAGS } from '@/lib/jobTags'
-import { formatJobAddress, formatJobLocation, jobPay, jobPayText } from '@/lib/jobCard'
+import { formatJobAddress, formatJobLocation } from '@/lib/jobCard'
 import { useAnalyticsTracking } from '@/hooks/useAnalyticsTracking'
 import styles from './page.module.css'
 import { Ico } from '@/components/icons'
 import ReportControl from '@/components/ReportControl'
+import JobCard, { CardApply, CardSave, CardAction } from '@/components/JobCard'
 
 export default function JobDetailPage() {
   const params = useParams()
@@ -34,6 +35,17 @@ export default function JobDetailPage() {
   const [hasApplied, setHasApplied] = useState(false)
   const [checkingApplied, setCheckingApplied] = useState(true)
   const [currentUserRole, setCurrentUserRole] = useState<string | null>(null)
+  // The header's Apply. While it is on screen the phone's sticky Apply bar
+  // stays hidden, so there is never more than one Apply in view.
+  const headerApplyRef = useRef<HTMLButtonElement>(null)
+  const [headerApplyVisible, setHeaderApplyVisible] = useState(true)
+  useEffect(() => {
+    const el = headerApplyRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(([entry]) => setHeaderApplyVisible(entry.isIntersecting))
+    io.observe(el)
+    return () => io.disconnect()
+  }, [job?.id, checkingApplied])
 
   // Find job from context
   useEffect(() => {
@@ -157,9 +169,9 @@ export default function JobDetailPage() {
     setShowApplyModal(true)
   }
 
-  // The shared pay text (lib/jobCard jobPay, design 17): no pay → null, never
-  // "Competitive salary" (design 26: never, anywhere) and never "£0 per year".
-  const formatSalary = (): string | null => { if (!job) return null; const p = jobPay(job, { full: true }); return p ? jobPayText(p) : null }
+  // The page's own pay text (formatSalary) went with Quick Info and the Job
+  // Details Pay row in round 3c: the header card's pay panel is the only pay
+  // on the page, from lib/jobCard jobCardModel.
 
   const renderDescription = (text: string) => {
     if (typeof window !== 'undefined' && text.includes('<') && text.includes('>')) {
@@ -292,68 +304,54 @@ export default function JobDetailPage() {
           </button>
         </div>
 
-        {/* Job Header */}
-        <div className={styles.jobHeader}>
-          {/* NO BANNER AND NO LOGO (design 25, 15 Nov 2026: no images on job
-              cards OR job pages; design_handoff_job_cards_text_led). The
-              recruiter's images stay on their own company page and in the
-              share image, which are advertising, not the advert. */}
-          <div className={styles.headerContent}>
-            <div className={styles.headerInfo}>
-              <h1 className={styles.jobTitle}>{job.title}</h1>
-              <p className={styles.companyName}>{job.company}</p>
-              {job.companyWebsite && (
-                <a
-                  href={job.companyWebsite.startsWith('http') ? job.companyWebsite : `https://${job.companyWebsite}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={styles.websiteLink}
-                >
-                  {job.companyWebsite.replace(/^https?:\/\//, '')}
-                </a>
+        {/* THE JOB PAGE HEADER IS THE LARGE CARD (job cards round 3b, 6 Dec
+            2026): tile + recruiter, title, pay panel, facts, and the page's ONE
+            Apply. That Apply REPLACES the sidebar Apply card at every width
+            (Paul's decision 4) — the sidebar sat above the advert below 900px,
+            so an iPad would otherwise have shown two Applies stacked.
+            Share has no place in the design's header; it is kept here beside
+            Save rather than lost with the sidebar card. No banner, no logo. */}
+        <JobCard
+          job={job}
+          size="large"
+          applied={hasApplied}
+          actions={<>
+            <CardApply onClick={handleApply} disabled={hasApplied || checkingApplied} buttonRef={headerApplyRef}>
+              {checkingApplied ? 'Checking…' : hasApplied ? 'Applied' : 'Apply'}
+            </CardApply>
+            <CardSave saved={checkSaved(job.id)} onToggle={() => { if (!checkSaved(job.id)) trackClickEvent(job.id, 'save_click'); toggleSave(job.id) }} />
+            <div className={styles.shareWrapper} data-share-wrapper>
+              <CardAction onClick={() => setShowShareMenu(!showShareMenu)}>Share</CardAction>
+              {showShareMenu && (
+                <div className={styles.shareMenu}>
+                  <button onClick={() => handleShare('copy')}>
+                    {copySuccess ? 'Copied' : 'Copy link'}
+                  </button>
+                  <button onClick={() => handleShare('email')}>
+                    <Ico name="mail" size={16} /> Email
+                  </button>
+                  <button onClick={() => handleShare('whatsapp')}>
+                    <Ico name="message-square" size={16} /> WhatsApp
+                  </button>
+                </div>
               )}
             </div>
+          </>}
+        />
+        {/* Tags the card has no slot for (2 live adverts carry any, 6 Dec). */}
+        {((job.tags || []).length > 0 || job.urgent) && (
+          <div className={styles.jobTags}>
+            {job.urgent && <span className={`${styles.jobTag} ${styles.urgentBadge}`}>Urgent</span>}
+            {(job.tags || []).map(tag => {
+              const cat = WORK_STYLE_TAGS.has(tag) ? null : getTagCategory(tag)
+              return (
+                <span key={tag} className={`${styles.jobTag} ${cat ? styles[`jobTag_${cat}`] : ''}`}>
+                  {tag}
+                </span>
+              )
+            })}
           </div>
-
-          <div className={styles.headerDetails}>
-            <div className={styles.headerMeta}>
-              <a
-                href={getGoogleMapsUrl()}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={styles.locationLink}
-              >
-                <span className={styles.metaIcon}><Ico name="map-pin" size={20} /></span>
-                {formatJobAddress(job)}
-              </a>
-              {formatSalary() && <span className={styles.salary}>{formatSalary()}</span>}
-            </div>
-            <div className={styles.badges}>
-              {Array.isArray(job.employmentType)
-                ? job.employmentType.map((type, i) => (
-                    <span key={i} className={styles.badge}>{type}</span>
-                  ))
-                : job.employmentType && <span className={styles.badge}>{job.employmentType}</span>
-              }
-              {job.urgent && <span className={`${styles.badge} ${styles.urgentBadge}`}>Urgent</span>}
-              {(job.tags || []).filter(t => WORK_STYLE_TAGS.has(t)).map(t => (
-                <span key={t} className={`${styles.badge} ${styles.workStyleBadge}`}>{t}</span>
-              ))}
-            </div>
-            {(job.tags || []).filter(t => !WORK_STYLE_TAGS.has(t)).length > 0 && (
-              <div className={styles.jobTags}>
-                {(job.tags || []).filter(t => !WORK_STYLE_TAGS.has(t)).map(tag => {
-                  const cat = getTagCategory(tag)
-                  return (
-                    <span key={tag} className={`${styles.jobTag} ${cat ? styles[`jobTag_${cat}`] : ''}`}>
-                      {tag}
-                    </span>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-        </div>
+        )}
 
         {/* Content Layout */}
         <div className={styles.contentGrid}>
@@ -362,17 +360,8 @@ export default function JobDetailPage() {
             {/* Job Details */}
             <div className={styles.section}>
               <h2 className={styles.sectionTitle}>Job Details</h2>
+              {/* Round 3c: no Pay or Job type rows — the header card has both. */}
               <div className={styles.detailsGrid}>
-                <div className={styles.detailItem}>
-                  <span className={styles.detailLabel}>Pay</span>
-                  <span className={styles.detailValue}>{formatSalary() ?? 'Not stated'}</span>
-                </div>
-                <div className={styles.detailItem}>
-                  <span className={styles.detailLabel}>Job type</span>
-                  <span className={styles.detailValue}>
-                    {Array.isArray(job.employmentType) ? job.employmentType.join(', ') : job.employmentType || 'Not specified'}
-                  </span>
-                </div>
                 <div className={styles.detailItem}>
                   <span className={styles.detailLabel}>Shift & schedule</span>
                   <span className={styles.detailValue}>{job.shiftSchedule || 'Not specified'}</span>
@@ -617,91 +606,23 @@ export default function JobDetailPage() {
             </div>
           </div>
 
-          {/* Sidebar */}
-          <div className={styles.sidebar}>
-            <div className={styles.sidebarSticky}>
-              {/* Apply Card */}
-              <div className={styles.applyCard}>
-                <button
-                  className={`${styles.applyBtn} ${hasApplied ? styles.appliedBtn : ''}`}
-                  onClick={handleApply}
-                  disabled={hasApplied || checkingApplied}
-                >
-                  {checkingApplied ? 'Checking...' : hasApplied ? 'Applied ✓' : 'Apply Now'}
-                </button>
-
-                <div className={styles.actionRow}>
-                  <button
-                    className={`${styles.actionBtn} ${checkSaved(job.id) ? styles.saved : ''}`}
-                    onClick={() => { if (!checkSaved(job.id)) trackClickEvent(job.id, 'save_click'); toggleSave(job.id) }}
-                  >
-                    {checkSaved(job.id) ? '★ Saved' : '☆ Save Job'}
-                  </button>
-                  <div className={styles.shareWrapper} data-share-wrapper>
-                    <button
-                      className={styles.actionBtn}
-                      onClick={() => setShowShareMenu(!showShareMenu)}
-                    >
-                      ⤴ Share
-                    </button>
-                    {showShareMenu && (
-                      <div className={styles.shareMenu}>
-                        <button onClick={() => handleShare('copy')}>
-                          {copySuccess ? '✓ Copied!' : 'Copy link'}
-                        </button>
-                        <button onClick={() => handleShare('email')}>
-                          <Ico name="mail" size={16} /> Email
-                        </button>
-                        <button onClick={() => handleShare('whatsapp')}>
-                          <Ico name="message-square" size={16} /> WhatsApp
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Quick Info */}
-              <div className={styles.quickInfo}>
-                <h3 className={styles.quickInfoTitle}>Quick Info</h3>
-                <div className={styles.quickInfoItem}>
-                  <span className={styles.quickInfoLabel}>Salary</span>
-                  <span className={styles.quickInfoValue}>{formatSalary() ?? 'Not stated'}</span>
-                </div>
-                <div className={styles.quickInfoItem}>
-                  <span className={styles.quickInfoLabel}>Location</span>
-                  <span className={styles.quickInfoValue}>{job.location}</span>
-                </div>
-                <div className={styles.quickInfoItem}>
-                  <span className={styles.quickInfoLabel}>Job Type</span>
-                  <span className={styles.quickInfoValue}>
-                    {Array.isArray(job.employmentType) ? job.employmentType.join(', ') : job.employmentType || 'N/A'}
-                  </span>
-                </div>
-                <div className={styles.quickInfoItem}>
-                  <span className={styles.quickInfoLabel}>Posted</span>
-                  <span className={styles.quickInfoValue}>{job.postedAt}</span>
-                </div>
-                {job.applicationCount > 0 && (
-                  <div className={styles.quickInfoItem}>
-                    <span className={styles.quickInfoLabel}>Applicants</span>
-                    <span className={styles.quickInfoValue}>{job.applicationCount}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+          {/* QUICK INFO AND THE SIDEBAR ARE GONE (job cards round 3c). The
+              header card already shows pay, place, contract and posted date,
+              and the sidebar Apply card went in round 3b, so nothing was left
+              beside the advert: one column, the advert text capped at 760px.
+              (Quick Info also showed an applicant count when above zero; the
+              design removes it with the box.) */}
         </div>
       </div>
 
       {/* Mobile Apply Bar */}
-      <div className={styles.mobileApplyBar}>
+      <div className={styles.mobileApplyBar} data-header-apply-visible={headerApplyVisible ? 'true' : undefined}>
         <button
           className={`${styles.mobileApplyBtn} ${hasApplied ? styles.appliedBtn : ''}`}
           onClick={handleApply}
           disabled={hasApplied || checkingApplied}
         >
-          {checkingApplied ? 'Checking...' : hasApplied ? 'Applied ✓' : 'Apply Now'}
+          {checkingApplied ? 'Checking…' : hasApplied ? 'Applied' : 'Apply Now'}
         </button>
       </div>
 

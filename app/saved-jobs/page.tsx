@@ -5,8 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Header from '@/components/Header'
 import JobDetailModal from '@/components/JobDetailModal'
-import JobRow from '@/components/JobRow'
-import rowStyles from '@/components/JobRow.module.css'
+import JobCard, { jobCardListClass } from '@/components/JobCard'
 import JobPostingSchema from '@/components/JobPostingSchema'
 import { Job } from '@/lib/mockJobs'
 import { isSplitPaneWidth } from '@/lib/viewport'
@@ -33,6 +32,7 @@ export default function SavedJobsPage() {
   const [savedTimestamps, setSavedTimestamps] = useState<Record<string, string>>({})
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null)
   const [shortlistedJobIds, setShortlistedJobIds] = useState<Set<string>>(new Set())
+  const [appliedAtById, setAppliedAtById] = useState<Map<string, string>>(new Map())
   // Titles for saved jobs that have closed, keyed by job id. See below.
   const [closedDetails, setClosedDetails] = useState<Record<string, { title: string; company: string; place: string }>>({})
 
@@ -68,14 +68,16 @@ export default function SavedJobsPage() {
         return
       }
       setIsAuthenticated(true)
-      // Load shortlisted job IDs
-      const { data: shortlisted } = await supabase
+      // The candidate's applications, ONE query for the page (never one per
+      // card): shortlisted ids, and the date of every application for the
+      // card's "APPLIED 2 DEC" chip. This replaced a shortlisted-only query.
+      const { data: applications } = await supabase
         .from('job_applications')
-        .select('job_id')
+        .select('job_id, status, created_at')
         .eq('candidate_id', session.user.id)
-        .eq('status', 'shortlisted')
-      if (shortlisted) {
-        setShortlistedJobIds(new Set(shortlisted.map((r: any) => r.job_id)))
+      if (applications) {
+        setShortlistedJobIds(new Set(applications.filter((r: any) => r.status === 'shortlisted').map((r: any) => r.job_id)))
+        setAppliedAtById(new Map(applications.map((r: any) => [r.job_id, r.created_at])))
       }
     }
     checkAuth()
@@ -304,15 +306,18 @@ export default function SavedJobsPage() {
           <div className={styles.splitLayout}>
             {/* LEFT PANEL - Saved Jobs List */}
             <div className={styles.jobListPanel} ref={listRef}>
-              {/* The text-led 1b rows (components/JobRow): no logo, no image
+              {/* The round 3b compact cards (components/JobCard): no logo, no image
                   (design 25, 15 Nov 2026). */}
-              <div className={rowStyles.list}>
+              <div className={jobCardListClass}>
                 {savedJobs.map(job => (
-                  <JobRow
+                  <JobCard
                     key={job.id}
                     job={job}
                     onSelect={selectJob}
                     selected={selectedJob?.id === job.id}
+                    saved={isSaved(job.id)}
+                    onToggleSave={j => toggleSave(j.id)}
+                    appliedAt={appliedAtById.get(job.id)}
                     shortlisted={shortlistedJobIds.has(job.id)}
                     extra={(savedTimestamps[job.id] || (job.status && job.status !== 'active')) ? (
                       <>

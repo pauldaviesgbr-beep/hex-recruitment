@@ -77,7 +77,16 @@ export function useSavedJobs() {
 
   const toggleSave = useCallback(async (jobId: string) => {
     const userId = await getUserId()
-    if (!userId) return
+    // Signed out, Save opens sign-up (job cards round 3b) — it used to do
+    // nothing at all, which on a bookmark reads as broken. Back to this page
+    // afterwards.
+    if (!userId) {
+      if (typeof window !== 'undefined') {
+        const back = window.location.pathname + window.location.search
+        window.location.href = `/register/employee?redirect=${encodeURIComponent(back)}`
+      }
+      return
+    }
 
     const currentlySaved = savedIds.has(jobId)
 
