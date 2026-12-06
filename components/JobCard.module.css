@@ -267,13 +267,17 @@
 
 /* Controls wrap, never scroll sideways. */
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+/* Apply takes the space Save (and Share, on the job page) leave, rather than
+   claiming a 180px basis: the design has two buttons, the job page keeps a
+   third, and all three must share one row at 390. */
 .apply {
-  flex: 1 1 180px;
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 48px;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 24px;
+  padding: 0 12px;
   border: 0;
   border-radius: 12px;
   background: #FFE500;
@@ -287,6 +291,7 @@
 .apply:disabled { background: #EEF0F4; color: #334155; cursor: default; }
 .apply:focus-visible { outline: 3px solid #0F172A; outline-offset: 2px; }
 .saveLabelled, .secondary {
+  flex: none;
   min-height: 48px;
   display: inline-flex;
   align-items: center;

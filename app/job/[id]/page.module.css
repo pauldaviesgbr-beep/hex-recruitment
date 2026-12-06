@@ -607,14 +607,13 @@
   font-weight: 600;
 }
 
+/* Round 3b: Share sits in the large card's action row beside Save and sizes to
+   its label like Save does. (It was flex: 1 and width: 100% from the old
+   header, which stretched it across the row.) */
 .shareWrapper {
   position: relative;
-  flex: 1;
+  flex: none;
   display: flex;
-}
-
-.shareWrapper > button {
-  width: 100%;
 }
 
 .shareMenu {
