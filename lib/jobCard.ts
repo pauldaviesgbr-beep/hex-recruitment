@@ -13,6 +13,7 @@ import type { FeedCardModel } from '@/components/FeedCard'
 import { resolveJobBanner } from './jobBanner'
 import { formatMoney } from './money'
 import { selectQuote } from './jobQuote'
+import { salaryIncludesServiceCharge } from './salaryQualifier'
 
 /**
  * "3 days ago" and friends, as a number of days. Job.postedAt is already a
@@ -140,41 +141,105 @@ export function primaryEmploymentType(types: readonly string[] | string | null |
 }
 
 /**
- * A JOB AS THE TEXT-LED CARDS SEE IT — the 1b board row and the 1a card read
- * the same model, so they "read as one family" (the handoff) and cannot drift.
- * Order: role → pay → place · type → "via {recruiter}" · age. No image, no
- * logo, anywhere a job appears (Paul, 16 Oct and 15 Nov 2026).
+ * NEW MEANS POSTED IN THE LAST 7 DAYS (job cards round 3b, 6 Dec 2026).
  *
- * NEW means posted in the last 48 hours. The board's job carries a humanised
- * posted string, not a timestamp, so "Today" or "Yesterday" is the nearest
- * honest reading (getPostedDaysAgo ≤ 1). The old image card used ≤ 2, which
- * counted up to three days as new.
+ * Round 3 proposed 3 days on the belief that Goldenkeys arrives in a weekly
+ * batch. It does not: 1 to 5 adverts a week, and Host last added any on 5 Nov.
+ * At 3 days the chip would have shown on no card at all on 6 Dec; at 7, one.
+ *
+ * Read from postedDate (the YYYY-MM-DD the mapper derives from posted_at), not
+ * from the humanised postedAt string, which rounds "6 days" up to "1 week".
  */
-export type JobRowModel = {
+export const NEW_WITHIN_DAYS = 7
+export function isNewJob(postedDate: string | null | undefined, now: Date = new Date()): boolean {
+  if (!postedDate) return false
+  const posted = Date.parse(`${postedDate.slice(0, 10)}T00:00:00Z`)
+  if (!Number.isFinite(posted)) return false
+  const today = Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`)
+  const days = Math.round((today - posted) / 86_400_000)
+  return days >= 0 && days < NEW_WITHIN_DAYS
+}
+
+/**
+ * "via Goldenkeys", not "via Goldenkeys Recruitment" (round 3b): a trailing
+ * " Recruitment" is the one word the meta line can spare. Everything else is
+ * kept exactly as stored ("via Host Staffing").
+ */
+export function shortRecruiterName(company: string): string {
+  return company.replace(/\s+Recruitment$/i, '')
+}
+
+/** "GK" for the large card's tile: the first letters of the first two words. */
+export function companyInitials(company: string): string {
+  const words = company.replace(/[^\p{L}\p{N}\s&]/gu, ' ').split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w))
+  return words.slice(0, 2).map(w => w[0].toUpperCase()).join('') || '·'
+}
+
+/**
+ * A JOB AS THE CARD SEES IT — round 3b's ONE card, compact and large, reads
+ * this model, so the two sizes cannot drift (they used to be JobRow and
+ * JobCardLink, and they had). No image, no logo, anywhere a job appears.
+ *
+ * Compact: title → [pay box] place · contract → [chip] age · via recruiter.
+ * Large:   tile + recruiter → title → pay panel (full figure) → facts.
+ *
+ * serviceCharge comes from lib/salaryQualifier and is EARNED PER ADVERT from
+ * the advert's own words (61 of 121 on 6 Dec 2026). The board, the job page and
+ * the app's /api/app/jobs all ask the same function.
+ */
+export type JobCardModel = {
   id: string
   title: string
+  /** Short form, "£36k a year" — the compact card. */
   pay: JobPay | null
+  /** Full form, "£36,000" — the large card's panel. */
+  payFull: JobPay | null
+  /** "Pay, per year" / "Pay, per hour" / "Pay". */
+  payLabel: string
+  serviceCharge: boolean
   place: string
-  type: string | null
-  via: string | null
+  contract: string | null
   age: string
+  company: string
+  isRecruiter: boolean
+  /** "via Goldenkeys" for a recruiter, the bare name for a direct employer. */
+  byLine: string | null
+  initials: string
   isNew: boolean
 }
 
-export function jobRowModel(job: Job): JobRowModel {
+export function jobCardModel(job: Job, now: Date = new Date()): JobCardModel {
   const types = Array.isArray(job.employmentType)
     ? job.employmentType
     : (job.employmentType ? [job.employmentType as unknown as string] : [])
+  const company = (job.company || '').trim()
+  const isRecruiter = job.isRecruiterPosting !== false
+  const pay = jobPay(job)
   return {
     id: job.id,
     title: job.title,
-    pay: jobPay(job),
+    pay,
+    payFull: jobPay(job, { full: true }),
+    payLabel: job.salaryPeriod === 'hour' ? 'Pay, per hour' : job.salaryPeriod === 'year' ? 'Pay, per year' : 'Pay',
+    // No pay, no qualifier: the words only ever qualify a figure on the card.
+    serviceCharge: !!pay && salaryIncludesServiceCharge({ salary_min: job.salaryMin, salary_max: job.salaryMax, benefits: job.benefits }),
     place: formatJobLocation(job),
-    type: types.length ? types.join(', ') : null,
-    via: job.company ? `via ${job.company}` : null,
+    contract: types.length ? types.join(', ') : null,
     age: job.postedAt || '',
-    isNew: getPostedDaysAgo(job.postedAt) <= 1,
+    company,
+    isRecruiter,
+    byLine: company ? (isRecruiter ? `via ${shortRecruiterName(company)}` : company) : null,
+    initials: companyInitials(company),
+    isNew: isNewJob(job.postedDate, now),
   }
+}
+
+/** "APPLIED 2 DEC" — the chip's date, in UK time, from the application's created_at. */
+export function appliedChipDate(createdAt: string | null | undefined): string | null {
+  if (!createdAt) return null
+  const d = new Date(createdAt)
+  if (Number.isNaN(d.getTime())) return null
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' }).toUpperCase()
 }
 
 /**

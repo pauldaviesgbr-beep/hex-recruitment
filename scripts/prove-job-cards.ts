@@ -9,11 +9,11 @@
 // or a banner. A surface added later that draws a job must be added to the list
 // — the list is exact, not a floor.
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readdirSync, statSync } from 'node:fs'
 import * as jobCard from '../lib/jobCard'
-import { jobPay, jobPayText, jobRowModel, primaryEmploymentType } from '../lib/jobCard'
+import { appliedChipDate, isNewJob, jobCardModel, jobPay, jobPayText, NEW_WITHIN_DAYS, primaryEmploymentType, shortRecruiterName } from '../lib/jobCard'
 import { shiftPay, shiftPlace, formatWhen, byStartDate, type TempPost } from '../lib/tempWork'
 import { appPay } from '../lib/appApi'
 // @ts-ignore — a plain .mjs (shared with the drive); tsx loads it as-is
@@ -58,56 +58,92 @@ check('the app\'s pay (lib/appApi appPay) follows the same rule, through the sam
 ], ['£41.8k–£48k', '£42k', true])
 check('a draft with no period yet shows the figure and claims no period', () => jobPayText(jobPay({ salaryMin: 30000, salaryMax: 30000, salaryPeriod: null })), '£30,000')
 
-// ── THE ROW MODEL: role → pay → place · type → via {recruiter} · age ──────
+// ── THE CARD MODEL (round 3b): ONE model, read by both sizes ───────────────
+const NOW = new Date('2026-12-06T12:00:00Z')
 const job = {
-  id: 'j1', title: 'Head Chef Events', company: 'Collins King & Associates', salaryMin: 50000, salaryMax: 60000, salaryPeriod: 'year',
-  location: 'London', area: 'London E9', employmentType: ['Full-time'], postedAt: 'Today', tags: [],
+  id: 'j1', title: 'Head Chef Events', company: 'Goldenkeys Recruitment', salaryMin: 50000, salaryMax: 60000, salaryPeriod: 'year',
+  location: 'London', area: 'London E9', employmentType: ['Full-time', 'Permanent'], postedAt: 'Today', postedDate: '2026-12-06', tags: [], benefits: null,
 } as any
-check('the row model carries the spec\'s fields, in its order', () => {
-  const m = jobRowModel(job)
-  return [m.title, jobPayText(m.pay), m.place, m.type, m.via, m.age, m.isNew]
-}, ['Head Chef Events', '£50k–£60k a year', 'London E9', 'Full-time', 'via Collins King & Associates', 'Today', true])
-check('NEW is the last 48 hours: Today and Yesterday, not "2 days ago"',
-  () => ['Today', 'Yesterday', '2 days ago', ''].map(postedAt => jobRowModel({ ...job, postedAt }).isNew), [true, true, false, false])
+check('the card model carries the spec\'s fields: short pay, full pay, label, place, contract, age, "via" without "Recruitment", initials, NEW', () => {
+  const m = jobCardModel(job, NOW)
+  return [m.title, jobPayText(m.pay), jobPayText(m.payFull), m.payLabel, m.place, m.contract, m.age, m.byLine, m.initials, m.isNew, m.serviceCharge]
+}, ['Head Chef Events', '£50k–£60k a year', '£50,000–£60,000 a year', 'Pay, per year', 'London E9', 'Full-time, Permanent', 'Today', 'via Goldenkeys', 'GR', true, false])
+check('a direct employer is named bare; a recruiter is "via"; only a trailing " Recruitment" is dropped', () => [
+  jobCardModel({ ...job, company: 'The Ivy', isRecruiterPosting: false }, NOW).byLine,
+  jobCardModel({ ...job, company: 'Host Staffing' }, NOW).byLine,
+  shortRecruiterName('Recruitment Partners Ltd'),
+], ['The Ivy', 'via Host Staffing', 'Recruitment Partners Ltd'])
+check(`NEW is the last ${NEW_WITHIN_DAYS} days, from postedDate (not the humanised age): 0–6 days yes, 7 no, none no, future no`, () =>
+  ['2026-12-06', '2026-11-30', '2026-11-29', null, '2026-12-08'].map(d => isNewJob(d, NOW)), [true, true, false, false, false])
+check('"incl. service charge" is EARNED (lib/salaryQualifier), and never on a card with no pay', () => {
+  const folded = { ...job, salaryMin: 52000, salaryMax: 52000, benefits: ['£45,000 per annum plus £7,000 service charge.'] }
+  return [jobCardModel(folded, NOW).serviceCharge, jobCardModel({ ...folded, salaryMin: 0, salaryMax: 0 }, NOW).serviceCharge, jobCardModel({ ...folded, benefits: ['£45,000 to £50,000 plus up to a £4,000 bonus'] }, NOW).serviceCharge]
+}, [true, false, false])
+check('the applied chip dates in UK time, short month, upper case', () => [appliedChipDate('2026-12-02T10:00:00Z'), appliedChipDate('2026-06-30T23:30:00Z'), appliedChipDate(null)], ['2 DEC', '1 JUL', null])
 
-// ── THE 1b ROW ─────────────────────────────────────────────────────────────
-const rowTsx = noComments(read('components/JobRow.tsx'))
-const rowCss = noComments(read('components/JobRow.module.css'))
-const rule = (name: string) => (rowCss.match(new RegExp(`\\.${name}\\s*\\{[^}]*\\}`)) || [''])[0]
-check('the row reads the shared model (no formatting of its own)', () => /jobRowModel\(job\)/.test(rowTsx) && !/formatJobSalary|formatMoney/.test(rowTsx), true)
-check('below 768: line 2 pay · place, line 3 type · age; from 768: line 2 adds type, line 3 is via · age', () => {
-  const narrow = rowTsx.split('styles.narrowOnly').length - 1, wide = rowTsx.split('styles.wideOnly').length - 1
-  return { narrow, wide, viaOnlyWide: rowTsx.indexOf('{m.via}') > rowTsx.lastIndexOf('styles.narrowOnly') }
-}, { narrow: 2, wide: 2, viaOnlyWide: true })
-check('measured spec: title 600 18 (19 from 768) wraps; pay 700 tabular; line 3 14px', () => ({
-  title18: /font-size:\s*18px/.test(rule('title')) && /font-weight:\s*600/.test(rule('title')) && !/text-overflow/.test(rule('title')),
-  title19: /@media \(min-width: 768px\) \{ \.title \{ font-size: 19px; \} \}/.test(rowCss),
-  pay: /font-weight:\s*700/.test(rule('pay')) && /tabular-nums/.test(rule('pay')),
-  line3: /font-size:\s*14px/.test(rule('line3')),
-}), { title18: true, title19: true, pay: true, line3: true })
-check('NEW chip: Inter 600 13, .06em, navy on #EEF0F4, radius 6 — not yellow', () => {
-  const r = rule('newChip')
-  return [/font-size:\s*13px/.test(r), /letter-spacing:\s*0\.06em/.test(r), /background:\s*#EEF0F4/i.test(r), /border-radius:\s*6px/.test(r), !/FFE500/i.test(r)]
-}, [true, true, true, true, true])
-check('Save is a separate 44×44 target above the stretched row button — ONE button, shared by the row and the 1a card', () => {
-  const saveCss = noComments(read('components/SaveJobButton.module.css'))
-  const saveTsx = noComments(read('components/SaveJobButton.tsx'))
-  const s = (saveCss.match(/\.save\s*\{[^}]*\}/) || [''])[0]
-  const cardTsx2 = noComments(read('components/JobCardLink.tsx'))
-  return [/width:\s*44px/.test(s) && /height:\s*44px/.test(s), /z-index:\s*1/.test(s), /\.main::after\s*\{[^}]*position:\s*absolute;\s*inset:\s*0/.test(rowCss), /e\.stopPropagation\(\)/.test(saveTsx), /<SaveJobButton/.test(rowTsx) && /<SaveJobButton/.test(cardTsx2), /<svg/.test(rowTsx)]
-}, [true, true, true, true, true, false])
-check('the list: full width below 768; one 760 box, border, radius 16 from 768', () =>
-  /@media \(min-width: 768px\) \{\s*\.list \{[^}]*max-width:\s*760px;[^}]*border:\s*1px solid #DFE3EA;[^}]*border-radius:\s*16px/.test(rowCss), true)
+// ── THE COMPONENT ──────────────────────────────────────────────────────────
+const cardTsx = noComments(read('components/JobCard.tsx'))
+const cardCss = noComments(read('components/JobCard.module.css'))
+const rule = (name: string) => (cardCss.match(new RegExp(`(^|\\n)\\.${name}\\s*\\{[^}]*\\}`)) || [''])[0]
+check('one component, two sizes, both reading the shared model; no formatter of its own', () =>
+  [(cardTsx.match(/jobCardModel\(job\)/g) || []).length, /formatJobSalary|formatMoney|function formatSalary/.test(cardTsx)], [2, false])
+check('the old components are GONE (JobRow, JobCardLink, JobTypeCard, FeaturedJobs, SaveJobButton)', () =>
+  ['components/JobRow.tsx', 'components/JobCardLink.tsx', 'components/JobTypeCard.tsx', 'components/FeaturedJobs.tsx', 'components/SaveJobButton.tsx'].filter(f => existsSync(join(ROOT, f))), [])
+check('compact title: 600 17 (19 from 768), deep blue, and NEVER clamped or cut', () => ({
+  t17: /font-size:\s*17px/.test(rule('title')) && /font-weight:\s*600/.test(rule('title')) && /#1E3A8A/i.test(rule('title')),
+  t19: /@media \(min-width: 768px\) \{\s*\.title \{ font-size: 19px;/.test(cardCss),
+  noClamp: !/line-clamp|text-overflow|white-space:\s*nowrap/.test(rule('title')),
+}), { t17: true, t19: true, noClamp: true })
+check('the ONLY title clamp anywhere is the home grid card\'s two lines', () =>
+  [(cardCss.match(/-webkit-line-clamp/g) || []).length, /\.largeHome \.lgTitle \{[^}]*-webkit-line-clamp:\s*2/.test(cardCss)], [1, true])
+check('the pay box: #E8EEFB, padding 4 9, figure 700 16 tabular; the qualifier is its own quiet span', () => [
+  /background:\s*#E8EEFB/i.test(rule('pay')) && /padding:\s*4px 9px/.test(rule('pay')),
+  /font-size:\s*16px/.test(rule('payFig')) && /font-weight:\s*700/.test(rule('payFig')) && /tabular-nums/.test(rule('payFig')),
+  /\{m\.serviceCharge && <span className=\{styles\.payQ\}>incl\. service charge<\/span>\}/.test(cardTsx),
+], [true, true, true])
+check('chips: NEW yellow, APPLIED outlined, SHORTLISTED navy; one slot, in that priority (shortlisted, applied, new)', () => {
+  const sc = cardTsx.slice(cardTsx.indexOf('function StateChip'), cardTsx.indexOf('function Bookmark'))
+  return [
+    /background:\s*#FFE500/i.test(rule('chipNew')), /inset 0 0 0 1\.5px #0F172A/.test(rule('chipApplied')), /background:\s*#0F172A/i.test(rule('chipShort')),
+    sc.indexOf('>SHORTLISTED<') > -1 && sc.indexOf('>SHORTLISTED<') < sc.indexOf('APPLIED') && sc.indexOf('APPLIED') < sc.indexOf('>NEW<'),
+  ]
+}, [true, true, true, true])
+check('THE TAP TARGETS: the card is an <article>, the title link is stretched over it, the bookmark is a 44x44 <button> ABOVE it that stops the click', () => [
+  /<article\b/.test(cardTsx) && !/<Link[^>]*className=\{`\$\{styles\.card/.test(cardTsx),
+  /\.link::after \{[^}]*position:\s*absolute;\s*inset:\s*0/.test(cardCss),
+  /width:\s*44px/.test(rule('save')) && /height:\s*44px/.test(rule('save')) && /position:\s*relative/.test(rule('save')) && /z-index:\s*1/.test(rule('save')),
+  /className=\{styles\.save\}[\s\S]{0,200}aria-pressed=\{!!saved\}[\s\S]{0,300}e\.stopPropagation\(\)/.test(cardTsx),
+  /position:\s*relative/.test(rule('footerAction')) && /z-index:\s*1/.test(rule('footerAction')),
+], [true, true, true, true, true])
+check('the list: 8px between cards; one 760 column from 768 (no box around it)', () => [
+  /gap:\s*8px/.test(rule('list')),
+  /@media \(min-width: 768px\) \{\s*\.list \{ max-width: 760px;/.test(cardCss),
+  /border/.test(rule('list')),
+], [true, true, false])
+check('large: stacked on a phone; two columns with the pay panel on the right from 768; 38px title from 1024', () => [
+  /\.lgPayWide \{ display: none; \}/.test(cardCss),
+  /@media \(min-width: 768px\) \{[\s\S]*?\.large:not\(\.largeHome\) \.lgPayWide \{ display: block;/.test(cardCss),
+  /@media \(min-width: 1024px\) \{[\s\S]*?\.large:not\(\.largeHome\) \.lgTitle \{ font-size: 38px;/.test(cardCss),
+], [true, true, true])
 
 // ── WHERE IT IS USED ───────────────────────────────────────────────────────
-check('the board\'s JobCard IS the 1b row now', () => {
-  const c = noComments(read('components/JobCard.tsx'))
-  return [/<JobRow/.test(c), /FeedCard/.test(c)]
-}, [true, false])
-check('the board lays the rows in the 1b list, not the old photo grid', () => {
-  const p = read('app/jobs/page.tsx')
-  return [/className=\{rowStyles\.list\}/.test(p), /className=\{styles\.jobsGrid\}/.test(p)]
-}, [true, false])
+check('every list of jobs draws THE card, in its list, and nothing draws the old ones', () =>
+  ['app/jobs/page.tsx', 'app/jobs/sector/[sector]/page.tsx', 'app/jobs/[city]/page.tsx', 'app/jobs/recommended/page.tsx', 'app/saved-jobs/page.tsx', 'app/temp-work/page.tsx', 'app/HomeClient.tsx', 'app/dashboard/page.tsx', 'app/employer/dashboard/page.tsx', 'app/post-job/page.tsx', 'app/job/[id]/page.tsx']
+    .filter(f => { const s = noComments(read(f)); return !/<JobCard\b/.test(s) || /<JobRow\b|<JobCardLink\b|<JobTypeCard\b|<FeaturedJobs\b|<SaveJobButton\b/.test(s) }), [])
+check('the board, the list-and-detail pages and Saved lay cards in jobCardListClass, and the board has no photo grid', () => [
+  ['app/jobs/page.tsx', 'app/jobs/sector/[sector]/page.tsx', 'app/jobs/[city]/page.tsx', 'app/jobs/recommended/page.tsx', 'app/saved-jobs/page.tsx', 'app/temp-work/page.tsx'].filter(f => !/jobCardListClass/.test(read(f))),
+  /className=\{styles\.jobsGrid\}/.test(read('app/jobs/page.tsx')),
+], [[], false])
+check('every list a candidate can save from offers the bookmark (board, city, sector, Recommended, Saved)', () =>
+  ['app/jobs/page.tsx', 'app/jobs/sector/[sector]/page.tsx', 'app/jobs/[city]/page.tsx', 'app/jobs/recommended/page.tsx', 'app/saved-jobs/page.tsx'].filter(f => !/onToggleSave=/.test(noComments(read(f)))), [])
+check('the job page header IS the large card; the home grid is the large home card', () => [
+  /<JobCard[\s\S]{0,80}size="large"/.test(noComments(read('app/job/[id]/page.tsx'))),
+  /<JobCard[\s\S]{0,120}size="large"[\s\S]{0,40}variant="home"/.test(noComments(read('app/HomeClient.tsx'))),
+], [true, true])
+check('the dashboards: "Not interested" is a footer text button (no ×); the employer card counts applicants', () => {
+  const dash = noComments(read('app/dashboard/page.tsx')), emp = noComments(read('app/employer/dashboard/page.tsx'))
+  return [/footerAction=\{<CardTextAction[\s\S]{0,120}>Not interested<\/CardTextAction>\}/.test(dash), /recDismiss|&times;/.test(dash + read('app/dashboard/page.module.css')), /footerNote=\{`[^`]*applicant/.test(emp)]
+}, [true, false, true])
 
 // ── THE CLASS CHECK: no job surface renders an image ───────────────────────
 // Exact list of the files that draw a job for a candidate and are DONE. Every
@@ -118,57 +154,20 @@ check('the board lays the rows in the 1b list, not the old photo grid', () => {
 // new conversation's avatar, which is messaging data, not a picture of the job.
 const IMAGE = /<img\b|<Image\b|<SignedImage|<CompanyLogo|<BrandedJobFallback|backgroundImage|background-image|resolveJobBanner\(/
 const DONE = [
-  'components/JobRow.tsx', 'components/JobCard.tsx',
+  // round 3b: ONE card, compact and large, replaces JobRow, JobCardLink,
+  // JobTypeCard, FeaturedJobs and SaveJobButton (all deleted)
+  'components/JobCard.tsx',
   // step 2: the advert views
   'app/job/[id]/page.tsx', 'app/jobs/page.tsx', 'components/JobDetailModal.tsx', 'components/ApplyNowModal.tsx',
   // step 3: the list-and-detail pages, now 1b rows
   'app/jobs/sector/[sector]/page.tsx', 'app/jobs/[city]/page.tsx', 'app/jobs/recommended/page.tsx', 'app/saved-jobs/page.tsx',
-  // step 4: the 1a card, and the small lists that use it (both dashboards)
-  'components/JobTypeCard.tsx', 'components/JobCardLink.tsx',
   // round 2 (design 26): the shared Save, the Shifts feed and its shift row,
   // the employer's manage view and its card, and the home page's role cards
-  'components/SaveJobButton.tsx', 'components/ShiftRow.tsx', 'app/temp-work/page.tsx',
+  'components/ShiftRow.tsx', 'app/temp-work/page.tsx',
   'components/ManageCard.tsx', 'app/temp-work/manage/page.tsx', 'app/page.tsx', 'app/HomeClient.tsx',
   // design 26, C: the employer's job ads
   'app/my-jobs/page.tsx',
 ]
-
-// ── THE 1a CARD ────────────────────────────────────────────────────────────
-const cardTsx = noComments(read('components/JobTypeCard.tsx'))
-const cardCss = noComments(read('components/JobTypeCard.module.css'))
-const crule = (name: string) => (cardCss.match(new RegExp(`\\.${name}\\s*\\{[^}]*\\}`)) || [''])[0]
-check('the 1a card reads the same model as the row (one family, cannot drift)', () => /jobRowModel\(job\)/.test(cardTsx) && !/formatJobSalary|formatMoney|function formatSalary/.test(cardTsx), true)
-check('1a measured spec: card radius 16, 1px #DFE3EA, padding 20 12 18 22 (18 8 16 18 below 768); title 700, 23 (22 below 768), −0.02em', () => ({
-  card: /border-radius:\s*16px/.test(crule('card')) && /border:\s*1px solid #DFE3EA/i.test(crule('card')) && /padding:\s*18px 8px 16px 18px/.test(crule('card')),
-  wide: /@media \(min-width: 768px\) \{\s*\.card \{ padding: 20px 12px 18px 22px; \}/.test(cardCss),
-  title: /font-size:\s*22px/.test(crule('title')) && /font-weight:\s*700/.test(crule('title')) && /letter-spacing:\s*-0\.02em/.test(crule('title')),
-  title23: /@media \(min-width: 768px\) \{ \.title \{ font-size: 23px; \} \}/.test(cardCss),
-}), { card: true, wide: true, title: true, title23: true })
-check('1a pay: 700 20 tabular, period 400 16, baseline-aligned; footer at least 44 under a hairline', () => [
-  /font-size:\s*20px/.test(crule('pay')) && /font-weight:\s*700/.test(crule('pay')) && /tabular-nums/.test(crule('pay')),
-  /font-size:\s*16px/.test(crule('period')) && /font-weight:\s*400/.test(crule('period')),
-  /align-items:\s*baseline/.test(crule('payLine')),
-  /min-height:\s*44px/.test(crule('footer')) && /border-top:\s*1px solid #EEF0F4/i.test(crule('footer')),
-], [true, true, true, true])
-check('the dashboards\' small-list card IS the 1a card (no image-led markup, no seventh salary formatter)', () => {
-  const l = noComments(read('components/JobCardLink.tsx'))
-  return [/<JobTypeCard/.test(l), /jobStyles|cardScrim|function formatSalary/.test(l)]
-}, [true, false])
-// Design 26: the card's TITLE is the link, stretched over the card, so Save
-// (corner) and "Not interested" (footer) are real buttons beside it — not
-// buttons inside an <a>, and no grey × floating over the title.
-check('the 1a card: title link stretched over the card; Save in the corner; "Not interested" a footer text button; the × gone', () => {
-  const l = noComments(read('components/JobCardLink.tsx'))
-  const dash = noComments(read('app/dashboard/page.tsx'))
-  const emp = noComments(read('app/employer/dashboard/page.tsx'))
-  return [
-    /\.titleLink::after\s*\{[^}]*position:\s*absolute;\s*inset:\s*0/.test(cardCss),
-    /<Link\b/.test(l),
-    /onToggleSave=\{j => toggleSave\(j\.id\)\}/.test(dash) && /onNotInterested=/.test(dash),
-    /recDismiss|&times;/.test(dash + read('app/dashboard/page.module.css')),
-    /applicant\$\{/.test(emp) && !/apps ·/.test(emp),
-  ]
-}, [true, false, true, false, true])
 
 // ── THE SHIFT ROW (design 26, round 2, B) ──────────────────────────────────
 // Imports the rules (lib/tempWork) rather than restating them.
@@ -190,7 +189,7 @@ check('posted shifts sort by start date, soonest first; ongoing ones after the d
 check('the Shifts feed: ONE list, two labelled groups, open shifts only, examples on test builds only, shift rows not photo cards', () => {
   const tw = noComments(read('app/temp-work/page.tsx'))
   return [
-    /className=\{rowStyles\.list\}/.test(tw),
+    /className=\{jobCardListClass\}/.test(tw),
     /Posted shifts · \{shiftList\.length\}/.test(tw) && /Short-term jobs · \{jobList\.length\}/.test(tw),
     /\.eq\('status', 'open'\)/.test(tw) && !/status\.eq\.filled/.test(tw),
     /const usingExamples = previewAllowed &&/.test(tw),
@@ -315,20 +314,20 @@ check('withdrawing: nothing is written during the 5-second Undo; the page going 
     /if \(pendingRef\.current\?\.postId === post\.id\) \{ closeUndo\(false\); return \}/.test(tw),
   ]
 }, [true, false, true, true])
-check('the list-and-detail pages draw their lists with the 1b row, not their own cards', () =>
+check('the list-and-detail pages draw their lists with THE card, not their own', () =>
   ['app/jobs/sector/[sector]/page.tsx', 'app/jobs/[city]/page.tsx', 'app/jobs/recommended/page.tsx', 'app/saved-jobs/page.tsx']
-    .filter(f => { const s = noComments(read(f)); return !/<JobRow\b/.test(s) || /styles\.listCardLogo/.test(s) }), [])
-// Design 26 (round 2): the match % is the grey chip "99% match" on line 3
-// after the age — not in the right column, not yellow — and with no Save the
-// row's right padding equals the left. (Until 15 Nov it was an absolutely
+    .filter(f => { const s = noComments(read(f)); return !/<JobCard\b/.test(s) || /styles\.listCardLogo/.test(s) }), [])
+// Design 26 (round 2), kept in round 3b: the match % is the grey chip
+// "99% match" at the end of the meta line — not in the right column, not
+// yellow — and with no Save the card's right padding equals the left (16). (Until 15 Nov it was an absolutely
 // positioned yellow chip laid over the title.)
-check('Recommended\'s match % is the grey "N% match" chip on line 3, and a row with no Save pads its right like its left', () => {
+check('Recommended\'s match % is the grey "N% match" chip on the meta line, and a card with no Save pads its right like its left', () => {
   const rec = noComments(read('app/jobs/recommended/page.tsx'))
   const chip = rule('tagChip'), noSave = rule('noSave')
   return [
     /tag=\{showMatchPercent\(job\) \? `\$\{job\.matchPercentage\}% match`/.test(rec), /aside=/.test(rec), /listCardMatch/.test(rec + read('app/jobs/recommended/page.module.css')),
     /background:\s*#EEF0F4/i.test(chip) && /font-size:\s*13px/.test(chip) && !/FFE500|primary-yellow/i.test(chip),
-    /padding-right:\s*18px/.test(noSave),
+    /padding-right:\s*16px/.test(noSave),
   ]
 }, [true, false, false, true, true])
 check('no image, logo or banner in any finished job surface', () => DONE.filter(f => IMAGE.test(noComments(read(f)))), [])

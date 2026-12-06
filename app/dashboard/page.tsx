@@ -13,7 +13,7 @@ import { useJobs } from '@/lib/JobsContext'
 import { useMessages } from '@/lib/MessagesContext'
 import { useSavedJobs } from '@/lib/useSavedJobs'
 import { scoreAndRankJobs, hasRelevanceSignal, RecommendedJob } from '@/lib/recommendations'
-import JobCardLink from '@/components/JobCardLink'
+import JobCard, { CardTextAction } from '@/components/JobCard'
 import { Boost, getDaysRemaining } from '@/lib/boostTypes'
 import { Notification, formatNotificationTime } from '@/lib/mockNotifications'
 import { useNotifications } from '@/lib/NotificationsContext'
@@ -873,14 +873,14 @@ export default function DashboardPage() {
                         // Design 26: Save in the 1a corner (the board's own save,
                         // lib/useSavedJobs), "Not interested" as a text button at
                         // the right of the footer. The grey × circle is gone.
-                        <JobCardLink
-                          key={job.id}
-                          job={job}
-                          className={styles.recItem}
-                          saved={isSaved(job.id)}
-                          onToggleSave={j => toggleSave(j.id)}
-                          onNotInterested={j => dismissJob(j.id)}
-                        />
+                        <div key={job.id} className={styles.recItem}>
+                          <JobCard
+                            job={job}
+                            saved={isSaved(job.id)}
+                            onToggleSave={j => toggleSave(j.id)}
+                            footerAction={<CardTextAction label={`Not interested in ${job.title}`} onClick={() => dismissJob(job.id)}>Not interested</CardTextAction>}
+                          />
+                        </div>
                       ))}
                     </div>
                     <button

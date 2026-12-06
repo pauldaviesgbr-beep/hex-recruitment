@@ -1002,3 +1002,12 @@
     margin-top: 0.25rem;
   }
 }
+
+/* Round 3b: the large card's Apply is the page's Apply. The phone's sticky bar
+   only appears once that Apply has scrolled off screen (the attribute is set
+   by an IntersectionObserver on the header's Apply). An attribute selector
+   outranks the bare class in the <=768 rule wherever this sits. */
+.mobileApplyBar[data-header-apply-visible='true'] { display: none; }
+/* The large card and the tags under it take the old header's place. */
+.container > article + .jobTags { margin-top: 12px; }
+.container > article { margin-bottom: 20px; }

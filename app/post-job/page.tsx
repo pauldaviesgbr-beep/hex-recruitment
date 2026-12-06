@@ -2584,7 +2584,7 @@ function PostJobContent() {
               <div>
                 <p className={flow.sectionLabel}>How it looks on the board</p>
                 <div className={flow.cardPreviewFrame}>
-                  <JobCard job={draftJob} />
+                  <JobCard job={draftJob} href={null} />
                 </div>
                 {/* THE CAPTION THAT MAKES SKIPPING A CHOICE RATHER THAN A GAP.
                     Without a photo the card used to look unfinished, which is

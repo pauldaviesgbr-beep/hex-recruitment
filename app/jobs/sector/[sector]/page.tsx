@@ -5,8 +5,8 @@ import { useParams, notFound } from 'next/navigation'
 import Link from 'next/link'
 import Header from '@/components/Header'
 import JobDetailModal from '@/components/JobDetailModal'
-import JobRow from '@/components/JobRow'
-import rowStyles from '@/components/JobRow.module.css'
+import JobCard, { jobCardListClass } from '@/components/JobCard'
+import { useSavedJobs } from '@/lib/useSavedJobs'
 import JobPostingSchema from '@/components/JobPostingSchema'
 import { Job } from '@/lib/mockJobs'
 import { isSplitPaneWidth } from '@/lib/viewport'
@@ -22,6 +22,8 @@ export default function SectorJobsPage() {
   const sectorInfo = SEO_SECTORS[sectorSlug]
   const { jobs, loading, error, refreshJobs } = useJobs()
   const [selectedJob, setSelectedJob] = useState<Job | null>(null)
+  // Round 3b: every compact card carries the bookmark, so these pages save too.
+  const { isSaved, toggleSave } = useSavedJobs()
   const [isMobile, setIsMobile] = useState(false)
 
   useEffect(() => {
@@ -127,11 +129,11 @@ export default function SectorJobsPage() {
         {filteredJobs.length > 0 ? (
           <div className={styles.splitLayout}>
             <div className={styles.jobListPanel}>
-              {/* The text-led 1b rows (components/JobRow): no logo, no image
+              {/* The round 3b compact cards (components/JobCard): no logo, no image
                   (design 25, 15 Nov 2026). */}
-              <div className={rowStyles.list}>
+              <div className={jobCardListClass}>
                 {filteredJobs.map(job => (
-                  <JobRow key={job.id} job={job} onSelect={setSelectedJob} selected={selectedJob?.id === job.id} />
+                  <JobCard key={job.id} job={job} onSelect={setSelectedJob} selected={selectedJob?.id === job.id} saved={isSaved(job.id)} onToggleSave={j => toggleSave(j.id)} />
                 ))}
               </div>
             </div>

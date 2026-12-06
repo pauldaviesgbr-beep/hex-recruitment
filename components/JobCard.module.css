@@ -1,0 +1,368 @@
+/* THE JOB CARD — round 3b (design_handoff_job_cards_round_3b, 6 Dec 2026).
+   Values from design/job-cards-round-3b.html. Palette: title blue #1E3A8A,
+   navy #0F172A, text #334155, quiet #64748b, border #DFE3EA, pay box #E8EEFB,
+   NEW #FFE500, page grey #F6F7F9. Inter. Light only. No emoji, no green ticks. */
+
+/* ── The list the compact cards sit in ── */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+@media (min-width: 768px) {
+  .list { max-width: 760px; margin: 0 auto; }
+}
+
+/* ══ COMPACT ═══════════════════════════════════════════════════════════════ */
+
+.card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  column-gap: 4px;
+  row-gap: 5px;
+  padding: 11px 4px 12px 16px;
+  background: #ffffff;
+  border: 1px solid #DFE3EA;
+  border-radius: 14px;
+  font-family: inherit;
+  text-align: left;
+}
+.card:hover { border-color: #94A3B8; }
+/* No bookmark (Recommended, the employer dashboard, the post-job preview):
+   one column, and the right padding matches the left. */
+.noSave { grid-template-columns: minmax(0, 1fr); padding-right: 16px; }
+/* The open job beside a detail panel: a 1.5px deep-blue border (the padding
+   gives back the extra half pixel so nothing inside moves). */
+.selected { border: 1.5px solid #1E3A8A; padding: 10.5px 3.5px 11.5px 15.5px; }
+.selected.noSave { padding-right: 15.5px; }
+
+@media (min-width: 768px) {
+  .card { padding: 13px 8px 14px 22px; row-gap: 6px; }
+  .noSave { padding-right: 22px; }
+  .selected { padding: 12.5px 7.5px 13.5px 21.5px; }
+  .selected.noSave { padding-right: 21.5px; }
+}
+
+/* Title: 600 17 (19 from 768), deep blue. NEVER CLAMPED OR CUT on any compact
+   card: the phrase after the dash is the only thing that tells forty Chef de
+   Partie cards from one company apart. */
+.title {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  margin: 0;
+  padding-top: 2px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #1E3A8A;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 768px) {
+  .title { font-size: 19px; letter-spacing: -0.01em; }
+}
+
+/* The title IS the card's link, stretched over the whole card. */
+.link { color: #1E3A8A; text-decoration: none; }
+.link::after { content: ''; position: absolute; inset: 0; border-radius: 14px; z-index: 0; }
+.link:focus-visible { outline: none; }
+.link:focus-visible::after { box-shadow: 0 0 0 3px #0F172A; }
+
+/* The bookmark: a real button above the stretched link, 44x44. */
+.save {
+  position: relative;
+  z-index: 1;
+  grid-column: 2;
+  grid-row: 1;
+  width: 44px;
+  height: 44px;
+  margin: -8px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: #1E3A8A;
+  cursor: pointer;
+}
+.save:focus-visible { outline: 3px solid #0F172A; outline-offset: -2px; }
+
+/* Pay and place: the pay box, then "{place} · {contract}". Wraps. */
+.line {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding-right: 12px;
+}
+.noSave .line, .noSave .meta { padding-right: 0; }
+.pay {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+  background: #E8EEFB;
+  border-radius: 8px;
+  padding: 4px 9px;
+}
+.payFig {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  color: #0F172A;
+}
+.payUnit { font-size: 14px; font-weight: 400; color: #334155; }
+.payQ { font-size: 13px; font-weight: 500; line-height: 1.3; color: #334155; }
+.place { font-size: 15px; font-weight: 400; line-height: 1.35; color: #334155; }
+
+/* Meta: [chip] age · via recruiter. */
+.meta {
+  grid-column: 1 / -1;
+  padding-right: 12px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: #64748b;
+}
+
+/* ── Chips: one slot, inline at the start of the meta line ── */
+.chip {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  color: #0F172A;
+  vertical-align: 1px;
+}
+.chipNew { background: #FFE500; }
+.chipApplied { padding: 3px 5px; box-shadow: inset 0 0 0 1.5px #0F172A; }
+.chipShort { background: #0F172A; color: #ffffff; }
+
+/* Recommended's "99% match": grey, after the meta, never yellow. */
+.tagChip {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: #EEF0F4;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #334155;
+  vertical-align: 1px;
+}
+
+.extra {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  line-height: 1.35;
+  color: #64748b;
+}
+
+/* The dashboards' footer: "N applicants · N views", or "Not interested". */
+.footer {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  margin-top: 2px;
+  padding-right: 12px;
+  border-top: 1px solid #EEF0F4;
+}
+.noSave .footer { padding-right: 0; }
+.footerNote { font-size: 14px; color: #64748b; }
+/* Above the stretched link, so its button is reachable. */
+.footerAction { position: relative; z-index: 1; margin-left: auto; }
+
+/* ══ LARGE ═════════════════════════════════════════════════════════════════ */
+
+.large {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 18px 20px;
+  background: #ffffff;
+  border: 1px solid #DFE3EA;
+  border-radius: 20px;
+}
+/* Below 768 the main column dissolves so the pay panel can sit between the
+   title and the facts (screenshot 03); from 768 it is the left column. */
+.lgMain { display: contents; }
+.lgPayPhone { display: block; }
+.lgPayWide { display: none; }
+
+.lgTop { display: flex; align-items: center; gap: 10px; }
+.tile {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: #0F172A;
+  color: #FFE500;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+}
+.lgWho { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lgName { font-size: 15px; font-weight: 600; line-height: 1.3; color: #0F172A; }
+.lgSub { font-size: 14px; line-height: 1.3; color: #64748b; }
+.lgTop .chip { margin-right: 0; flex: none; }
+
+.lgTitle {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: #1E3A8A;
+  overflow-wrap: anywhere;
+}
+.lgLink { color: #1E3A8A; text-decoration: none; }
+.lgLink:hover { text-decoration: underline; }
+.lgLink:focus-visible { outline: 3px solid #0F172A; outline-offset: 2px; border-radius: 4px; }
+
+.lgPay {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #E8EEFB;
+}
+.lgPayLabel, .lgPayQ { font-size: 14px; font-weight: 500; line-height: 1.4; color: #334155; }
+.lgPayFig {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #0F172A;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 16px;
+  row-gap: 6px;
+  font-size: 16px;
+  line-height: 1.4;
+  color: #334155;
+}
+.fact { display: flex; align-items: center; gap: 6px; }
+.fact svg { flex: none; }
+
+/* Controls wrap, never scroll sideways. */
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.apply {
+  flex: 1 1 180px;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 12px;
+  background: #FFE500;
+  color: #0F172A;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.apply:disabled { background: #EEF0F4; color: #334155; cursor: default; }
+.apply:focus-visible { outline: 3px solid #0F172A; outline-offset: 2px; }
+.saveLabelled, .secondary {
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #1E3A8A;
+  box-shadow: inset 0 0 0 1.5px #1E3A8A;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.saveLabelled[aria-pressed='true'] { background: #1E3A8A; color: #ffffff; box-shadow: none; }
+.saveLabelled:focus-visible, .secondary:focus-visible { outline: 3px solid #0F172A; outline-offset: 2px; }
+
+/* From 768: two columns, the pay panel on the right — so an iPad (Apple
+   reviewed at 820) does not get the phone layout stretched wide. */
+@media (min-width: 768px) {
+  .large:not(.largeHome) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 24px;
+    padding: 24px 24px 24px 28px;
+  }
+  .large:not(.largeHome) .lgMain { flex: 999 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+  .large:not(.largeHome) .lgPayPhone { display: none; }
+  .large:not(.largeHome) .lgPayWide { display: block; flex: 1 1 220px; min-width: 220px; }
+  .large:not(.largeHome) .lgTitle { font-size: 32px; line-height: 1.12; }
+  .large:not(.largeHome) .lgPay { padding: 18px 20px; }
+  .large:not(.largeHome) .lgPayFig { font-size: 30px; }
+  .large:not(.largeHome) .apply { flex: none; padding: 0 28px; }
+  .large:not(.largeHome) .lgTop .chip { margin-left: 6px; }
+}
+@media (min-width: 1024px) {
+  .large:not(.largeHome) { gap: 28px; padding: 28px 28px 28px 32px; }
+  .large:not(.largeHome) .tile { width: 44px; height: 44px; border-radius: 11px; font-size: 16px; }
+  .large:not(.largeHome) .lgWho { flex: none; }
+  .large:not(.largeHome) .lgName { font-size: 16px; }
+  .large:not(.largeHome) .lgTitle { font-size: 38px; line-height: 1.1; letter-spacing: -0.03em; }
+  .large:not(.largeHome) .lgPayWide { flex: 1 1 240px; }
+  .large:not(.largeHome) .lgPay { padding: 20px 22px; gap: 6px; border-radius: 16px; }
+  .large:not(.largeHome) .lgPayFig { font-size: 34px; line-height: 1.1; }
+}
+
+/* The home page's grid card: stacked at every width, a 23px title clamped to
+   two lines — the ONLY place a title may be clamped (the full title is on the
+   advert one tap away). */
+.largeHome { height: 100%; gap: 12px; }
+.largeHome .lgTitle {
+  font-size: 23px;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.largeHome .lgPay { padding: 10px 14px; gap: 2px; }
+.largeHome .lgPayFig { font-size: 22px; }
+.largeHome .facts { font-size: 15px; }
+.largeHome .actions { margin-top: auto; }
+.largeHome .apply, .largeHome .saveLabelled { min-height: 44px; }
+
+/* "Not interested" on the candidate dashboard: a quiet text button, 44px. */
+.textAction {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: #334155;
+  cursor: pointer;
+}
+.textAction:focus-visible { outline: 3px solid #0F172A; outline-offset: 0; border-radius: 6px; }

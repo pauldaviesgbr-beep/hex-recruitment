@@ -11,9 +11,8 @@ import {
   type TempPost, type TempComment,
 } from '@/lib/tempWork'
 import { EXAMPLE_TEMP_POSTS } from '@/lib/tempExamples'
-import JobRow from '@/components/JobRow'
+import JobCard, { jobCardListClass } from '@/components/JobCard'
 import ShiftRow, { FeedGroupLabel } from '@/components/ShiftRow'
-import rowStyles from '@/components/JobRow.module.css'
 import { useSavedJobs } from '@/lib/useSavedJobs'
 import { supabaseJobToJob } from '@/lib/types'
 import type { Job } from '@/lib/mockJobs'
@@ -679,9 +678,9 @@ export default function TempWorkPage() {
               </div>
             ) : (
               // ONE BORDERED LIST, TWO LABELLED GROUPS (design 26, B). The same
-              // list box as /jobs (components/JobRow.module.css): full width on
+              // list as /jobs (components/JobCard.module.css): full width on
               // a phone, one 760-wide bordered list from 768.
-              <div className={rowStyles.list}>
+              <div className={jobCardListClass}>
                 {shiftList.length > 0 && <FeedGroupLabel>Posted shifts · {shiftList.length}</FeedGroupLabel>}
                 {shiftList.map(post => {
                   const isOwner = !!userId && post.employer_id === userId
@@ -772,7 +771,7 @@ export default function TempWorkPage() {
 
                 {jobList.length > 0 && <FeedGroupLabel>Short-term jobs · {jobList.length}</FeedGroupLabel>}
                 {jobList.map(job => (
-                  <JobRow
+                  <JobCard
                     key={job.id}
                     job={job}
                     onSelect={j => router.push(`/jobs?id=${j.id}`)}

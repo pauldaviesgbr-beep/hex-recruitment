@@ -27,6 +27,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import {
   quotedBaseFrom,
+  mentionsServiceCharge,
   salaryIncludesServiceCharge,
   salaryQualifier,
   withSalaryQualifier,
@@ -45,12 +46,18 @@ const FOLDED = { salary_min: 52000, salary_max: 52000, benefits: ['£45,000 per 
 const BASE_ONLY = { salary_min: 45000, salary_max: 45000, benefits: ['£45,000 per annum. Meals on duty.'] }
 const NO_FIGURE = { salary_min: 48000, salary_max: 48000, benefits: ['Meals on duty. 28 days holiday.'] }
 const NO_BENEFITS = { salary_min: 60000, salary_max: 80000, benefits: null }
+// The live counter-example (4e844892, 6 Dec 2026): the extra is a BONUS.
+const BONUS_DECOY = { salary_min: 54000, salary_max: 54000, benefits: ['£45,000 to £50,000 per annum package DOE plus up to a £4,000 bonus. Working 45 hours per week.'] }
+// Tronc IS the service-charge pool (dd86ebee).
+const TRONC = { salary_min: 35919, salary_max: 35919, benefits: ['Basic Salary: £28,119 Tronc: £7,800+ per annum'] }
 const RENT_DECOY = { salary_min: 45000, salary_max: 45000, benefits: ['£45,000 per annum. Live-in available for £300 per month.'] }
 
 check('a folded figure earns the qualifier', salaryIncludesServiceCharge(FOLDED) === true, String(salaryQualifier(FOLDED)))
 check('a base-only figure does NOT — the over-application case', salaryIncludesServiceCharge(BASE_ONLY) === false, String(salaryQualifier(BASE_ONLY)))
 check('benefits with no £ figure do NOT', salaryIncludesServiceCharge(NO_FIGURE) === false, String(salaryQualifier(NO_FIGURE)))
 check('no benefits text at all does NOT — this is where Host lands', salaryIncludesServiceCharge(NO_BENEFITS) === false, String(salaryQualifier(NO_BENEFITS)))
+check('a BONUS on top is NOT a service charge — the 4e844892 case', salaryIncludesServiceCharge(BONUS_DECOY) === false, String(salaryQualifier(BONUS_DECOY)))
+check('tronc counts as a service charge', salaryIncludesServiceCharge(TRONC) === true, String(salaryQualifier(TRONC)))
 check('a £300 rent is not mistaken for the base', quotedBaseFrom(RENT_DECOY.benefits) === 45000, String(quotedBaseFrom(RENT_DECOY.benefits)))
 check('the higher number stays the number', withSalaryQualifier('£52,000 / year', FOLDED) === `£52,000 / year ${SERVICE_CHARGE_QUALIFIER}`, String(withSalaryQualifier('£52,000 / year', FOLDED)))
 check('an unearned advert is returned untouched', withSalaryQualifier('£45,000 / year', BASE_ONLY) === '£45,000 / year', String(withSalaryQualifier('£45,000 / year', BASE_ONLY)))
@@ -123,12 +130,17 @@ const hostQualified = host.filter(r => salaryQualifier(r) !== null)
 check('NO Host advert is qualified — the question is still open',
   hostQualified.length === 0, `${host.length} Host adverts, ${hostQualified.length} qualified`)
 
+// Nothing whose extra is NOT named as a service charge or tronc may wear it.
+const unnamed = rows.filter(r => !mentionsServiceCharge(r.benefits) && salaryQualifier(r) !== null)
+check('NO advert that never says "service charge" or "tronc" is qualified', unnamed.length === 0,
+  unnamed.length === 0 ? 'none' : unnamed.map(r => String(r.title).slice(0, 34)).join(', '))
+
 // The other direction, stated so a silent under-application also shows.
 const missed = rows.filter(r => {
   const q = quotedBaseFrom(r.benefits)
-  return q !== null && Number(r.salary_min) > q && salaryQualifier(r) === null
+  return q !== null && Number(r.salary_min) > q && mentionsServiceCharge(r.benefits) && salaryQualifier(r) === null
 })
-check('every advert above its quoted figure IS qualified', missed.length === 0,
+check('every advert above its quoted figure that names a service charge IS qualified', missed.length === 0,
   missed.length === 0 ? 'none missed' : `${missed.length} missed`)
 
 console.log(failures === 0

@@ -173,8 +173,8 @@ check(
 // listings collapse to "Chef De Partie", all from one employer.
 
 check(
-  'the role cards are the shared text-led components, which render the job’s own title (design 26, A)',
-  () => /<JobRow[\s\S]*?job=\{job\}/.test(pageCode) && /<JobCardLink[\s\S]*?variant="home"/.test(pageCode),
+  'the role cards are THE shared job card (round 3b), which renders the job’s own title',
+  () => /<JobCard\b[\s\S]*?job=\{job\}/.test(pageCode) && /<JobCard\b[\s\S]*?variant="home"/.test(pageCode),
   true
 )
 check(
@@ -182,17 +182,16 @@ check(
   () => /shortJobTitle|truncateTitle|split\('–'\)/.test(pageCode),
   false
 )
-// DESIGN 26 REVERSED ONE HALF OF THIS: from 769 the home cards are a FIXED
-// 248px and clamp the title to two lines, so the grid lines up and the reserve
-// is exact. The phone rows must still never clamp — the full title stays
-// reachable on the home page itself, as well as on every advert.
+// DESIGN 26 REVERSED ONE HALF OF THIS, AND ROUND 3B KEEPS IT: from 769 the home
+// grid cards clamp the title to two lines, so the grid lines up and the reserve
+// is exact. The phone (compact) cards must still never clamp — the full title
+// stays reachable on the home page itself, as well as on every advert.
 check(
-  'the phone rows never clamp the title; only the fixed-height 1a home card does (design 26)',
+  'the compact cards never clamp the title; only the large home card does (round 3b)',
   () => {
-    const rowCss = read('components/JobRow.module.css')
-    const cardCss = read('components/JobTypeCard.module.css')
-    const rowTitle = (rowCss.match(/\.title\s*\{[^}]*\}/) || [''])[0]
-    return [/line-clamp/.test(rowTitle), /\[data-variant='home'\] \.title\s*\{[^}]*-webkit-line-clamp:\s*2/.test(cardCss)]
+    const cardCss = read('components/JobCard.module.css')
+    const compactTitle = (cardCss.match(/(^|\n)\.title\s*\{[^}]*\}/) || [''])[0]
+    return [/line-clamp/.test(compactTitle), /\.largeHome \.lgTitle\s*\{[^}]*-webkit-line-clamp:\s*2/.test(cardCss)]
   },
   [false, true]
 )

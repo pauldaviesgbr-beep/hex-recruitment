@@ -26,7 +26,7 @@ import { LISTED_STAGES, OVERDUE_DAYS, STAGE_LABEL, daysWaiting, isListed, stageO
 // "4 days in Shortlisted" on desktop can never disagree.
 import { daysInStage } from '@/lib/stageDuration'
 import StageDurationBadge from '@/components/StageDurationBadge'
-import JobCardLink from '@/components/JobCardLink'
+import JobCard from '@/components/JobCard'
 import CandidateCard from '@/components/CandidateCard'
 import type { Candidate } from '@/lib/mockCandidates'
 import styles from './page.module.css'
@@ -220,14 +220,14 @@ function ActiveJobsScroller({ jobs, styles }: { jobs: any[]; styles: Record<stri
         {jobs.map((job: any) => (
           // The text-led 1a card (no image, design 25); tap MANAGES the post
           // (edit), not apply. The management stats sit where the age would.
-          <JobCardLink
-            key={job.id}
-            job={job}
-            href={`/post-job?edit=${job.id}`}
-            className={styles.jobCardItem}
-            // Design 26: "applicants" written in full, not "apps".
-            footerNote={`${job.application_count || 0} applicant${(job.application_count || 0) === 1 ? '' : 's'} · ${job.views || 0} view${(job.views || 0) === 1 ? '' : 's'}`}
-          />
+          <div key={job.id} className={styles.jobCardItem}>
+            <JobCard
+              job={job}
+              href={`/post-job?edit=${job.id}`}
+              // Design 26: "applicants" written in full, not "apps".
+              footerNote={`${job.application_count || 0} applicant${(job.application_count || 0) === 1 ? '' : 's'} · ${job.views || 0} view${(job.views || 0) === 1 ? '' : 's'}`}
+            />
+          </div>
         ))}
       </div>
     </div>

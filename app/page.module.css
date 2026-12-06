@@ -324,7 +324,10 @@
    FROM 769: the 1a card (variant="home", a fixed 248px), 2x2 to 1023 and
    3x2 from 1024. The fifth and sixth are hidden below 1024 rather than not
    fetched — one query either way. */
-.heroRolesInner .homeList { width: auto; margin: 0; border: 1px solid #DFE3EA; border-radius: 16px; overflow: hidden; }
+/* Round 3b: the phone's three compact cards are separate cards (the board's
+   own list, components/JobCard.module.css .list), so the boxed-list border is
+   gone; the margin reset keeps them inside the 16px gutter. */
+.heroRolesInner .homeList { margin: 0; }
 .homeGrid { display: none; }
 
 /* ── THE BOTTOM CALL TO ACTION ────────────────────────────────────────────

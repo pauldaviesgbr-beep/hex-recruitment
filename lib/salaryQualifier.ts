@@ -88,6 +88,13 @@ export function quotedBaseFrom(benefits: QualifiableJob['benefits']): number | n
   return Number.isFinite(n) && n >= 1000 ? n : null
 }
 
+/** Does the advert's own benefits text name a service charge or tronc at all? */
+export function mentionsServiceCharge(benefits: QualifiableJob['benefits']): boolean {
+  if (!benefits) return false
+  const text = Array.isArray(benefits) ? benefits.join(' \n ') : String(benefits)
+  return /service\s*charge|\btronc\b/i.test(text)
+}
+
 /**
  * Does the stored figure include a service charge, on the evidence of this
  * advert's own words?
@@ -99,6 +106,13 @@ export function quotedBaseFrom(benefits: QualifiableJob['benefits']): number | n
  * qualifier and an absent one, so the only safe default is silence.
  */
 export function salaryIncludesServiceCharge(job: QualifiableJob): boolean {
+  // THE WORDS HAVE TO BE THERE TOO (job cards round 3b, 6 Dec 2026). A stored
+  // figure above the quoted base proves something was added, not WHAT. Advert
+  // 4e844892 stores £54,000 against "£45,000 to £50,000 per annum package DOE
+  // plus up to a £4,000 bonus": the extra is a bonus, and "incl. service charge"
+  // there would be a new false statement. Tronc counts, because tronc IS the
+  // service-charge pool ("Tronc: £7,800+" on dd86ebee).
+  if (!mentionsServiceCharge(job.benefits)) return false
   const quoted = quotedBaseFrom(job.benefits)
   if (quoted === null) return false
   const stored = Number(job.salary_min ?? job.salary_max)

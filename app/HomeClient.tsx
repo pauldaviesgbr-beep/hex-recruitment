@@ -8,9 +8,7 @@ import ThriveMark from '@/components/ThriveMark'
 import { supabase } from '@/lib/supabase'
 import { supabaseJobToJob } from '@/lib/types'
 import type { Job } from '@/lib/mockJobs'
-import JobRow from '@/components/JobRow'
-import JobCardLink from '@/components/JobCardLink'
-import rowStyles from '@/components/JobRow.module.css'
+import JobCard, { CardApply, CardSave, jobCardListClass } from '@/components/JobCard'
 import { useSavedJobs } from '@/lib/useSavedJobs'
 import { Ico } from '@/components/icons'
 import { EMPLOYER_COHORT_CAP } from '@/lib/constants/cohort'
@@ -278,13 +276,15 @@ export default function HomeClient({ initialSpotsRemaining }: { initialSpotsRema
                 full title is still on the phone rows and on every advert.
                 NOT TRUNCATED AT THE EN DASH anywhere: 40 live listings would
                 collapse to "Chef De Partie". */}
-            <div className={`${rowStyles.list} ${styles.homeList}`}>
+            {/* ROUND 3B. PHONE: three compact cards, the board's own card.
+                FROM 769: the LARGE card's home variant — stacked, a 23px title
+                clamped to two lines (the only clamp anywhere; the full title is
+                one tap away) and "View job" in place of Apply. */}
+            <div className={`${jobCardListClass} ${styles.homeList}`}>
               {newestRoles.slice(0, 3).map(job => (
-                <JobRow
+                <JobCard
                   key={job.id}
                   job={job}
-                  viaLine
-                  onSelect={j => router.push(`/job/${j.id}`)}
                   saved={isSaved(job.id)}
                   onToggleSave={j => toggleSave(j.id)}
                 />
@@ -292,14 +292,17 @@ export default function HomeClient({ initialSpotsRemaining }: { initialSpotsRema
             </div>
             <div className={styles.homeGrid}>
               {newestRoles.slice(0, 6).map((job, i) => (
-                <JobCardLink
-                  key={job.id}
-                  job={job}
-                  variant="home"
-                  className={i >= 4 ? styles.homeCardWide : undefined}
-                  saved={isSaved(job.id)}
-                  onToggleSave={j => toggleSave(j.id)}
-                />
+                <div key={job.id} className={i >= 4 ? styles.homeCardWide : undefined}>
+                  <JobCard
+                    job={job}
+                    size="large"
+                    variant="home"
+                    actions={<>
+                      <CardApply href={`/job/${job.id}`}>View job</CardApply>
+                      <CardSave saved={isSaved(job.id)} onToggle={() => toggleSave(job.id)} />
+                    </>}
+                  />
+                </div>
               ))}
             </div>
           </>
