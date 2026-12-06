@@ -352,6 +352,12 @@
 .largeHome .facts { font-size: 15px; }
 .largeHome .actions { margin-top: auto; }
 .largeHome .apply, .largeHome .saveLabelled { min-height: 44px; }
+/* View job and Save share ONE row at every width: in a 3-column card (~270px
+   at 1024) the 180px basis pushed Save onto a second row and added ~58px to
+   every card, which the home reserve cannot follow. View job gives way. */
+.largeHome .actions { flex-wrap: nowrap; }
+.largeHome .apply { flex: 1 1 0; min-width: 0; padding: 0 12px; }
+.largeHome .saveLabelled { flex: none; }
 
 /* "Not interested" on the candidate dashboard: a quiet text button, 44px. */
 .textAction {

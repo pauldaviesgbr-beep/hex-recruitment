@@ -254,17 +254,19 @@ check(
 // computed value did not move. They are now the LAST rules in the file, and
 // this asserts exactly that — order, not the numbers, so re-measuring a
 // reserve (which the sheet instructs) never turns it red.
+// Round 3b (6 Dec 2026): the home card is no longer a fixed height, so the
+// reserve is FOUR bands that do not overlap — phone, 2x2, narrow 3x2, wide 3x2.
 check(
-  'the two home reserves are the last heroRolesSection rules in the file: phone, then 769+',
+  'the four home reserves are the last heroRolesSection rules in the file, in band order, with no gap between bands',
   () => {
     const flat = css.replace(/\r\n/g, '\n')
-    const iPhone = flat.lastIndexOf('@media (max-width: 768px) {\n  .heroRolesSection { min-height:')
-    const iWide = flat.lastIndexOf('@media (min-width: 769px) {\n  .heroRolesSection { min-height:')
+    const at = (q: string) => flat.lastIndexOf(`@media ${q} {\n  .heroRolesSection { min-height:`)
+    const i = [at('(max-width: 768px)'), at('(min-width: 769px) and (max-width: 1023px)'), at('(min-width: 1024px) and (max-width: 1199px)'), at('(min-width: 1200px)')]
     const lastMention = flat.lastIndexOf('.heroRolesSection')
     const declared = (flat.match(/\.heroRolesSection\s*\{\s*min-height:/g) || []).length
-    return [iPhone > -1, iWide > iPhone, lastMention > iWide && lastMention < iWide + 80, declared]
+    return [i.every(x => x > -1), i.every((x, k) => k === 0 || x > i[k - 1]), lastMention > i[3] && lastMention < i[3] + 80, declared]
   },
-  [true, true, true, 2]
+  [true, true, true, 4]
 )
 // THE FOUNDING COUNT COMES WITH THE PAGE (design 26, round 2 follow-up): it
 // landed ~6s after first paint on the iPad, because the browser fetched a
