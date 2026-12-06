@@ -746,6 +746,14 @@ const ALL = [
   // nothing else. Watched failing on purpose by un-staging the icon —
   // exactly run #4's state — one named failure, exit 1, green on restore.
   { name: 'iosassets:prove', cmd: npm, args: ['run', 'iosassets:prove'] },
+  // swiftdecl:prove EXISTS BECAUSE iOS BUILD #32 FAILED TO COMPILE. 4001f7d
+  // declared View.cardRow() a second time in ThriveNativeViews.swift, an
+  // invalid redeclaration. Nothing on Windows compiles Swift, jobcards:prove
+  // only reads the design's shape, and verify passed 63/63 on the merge; the
+  // macOS runner said no a dispatch later. A text scan, with a planted-duplicate
+  // control and a zero-guard. Watched failing on 035640f's file: 2 named
+  // failures, exit 1; green on restore.
+  { name: 'swiftdecl:prove', cmd: npm, args: ['run', 'swiftdecl:prove'] },
 
   // signedimage:prove EXISTS BECAUSE THE GOOD ANSWER WAS ALREADY IN THE
   // CODEBASE AND NOBODY APPLIED IT OUTWARD. SignedImage resolves its URL in a
