@@ -1106,15 +1106,30 @@
    jump. Where one number cannot be exact for a whole band, it takes the
    maximum unless an exact figure at a width people actually use (390, 820,
    1280) matters more. RE-MEASURE ALL FOUR WHEN THE NEWEST JOBS CHANGE SHAPE. */
+/* JOB CARDS ROUND 3C (6 Dec 2026): THE HOME GRID IS THE COMPACT CARD, so the
+   section is ~300px shorter from 769. Measured on the preview for 1f286bc as
+   the section's NATURAL height — the reserve lifted for one read, because a
+   min-height section can never render shorter than its reserve, so its
+   rendered height alone could not show over-reserving (the 3b drive's check
+   had exactly that blind spot):
+
+     360–390   569.97  (3 compact cards, unchanged)   -> 570, exact
+     414       527.53 / 768  486.19                   -> spare space, no shift
+     769       514.19                                 -> shifts 24px (narrow tablet edge)
+     820       489.50  (2x2)                          -> 490, exact at Apple's 820
+     1023      465.25                                 -> 25px spare
+     1024      583.81  (3x2, narrowest: titles wrap)  -> 584, the band's maximum
+     1199      509.75                                 -> 74px spare, never a shift
+     1200+     509.75  (3x2)                          -> 510, exact at 1280 */
 @media (max-width: 768px) {
   .heroRolesSection { min-height: 570px; }
 }
 @media (min-width: 769px) and (max-width: 1023px) {
-  .heroRolesSection { min-height: 792px; }
+  .heroRolesSection { min-height: 490px; }
 }
 @media (min-width: 1024px) and (max-width: 1199px) {
-  .heroRolesSection { min-height: 887px; }
+  .heroRolesSection { min-height: 584px; }
 }
 @media (min-width: 1200px) {
-  .heroRolesSection { min-height: 819px; }
+  .heroRolesSection { min-height: 510px; }
 }

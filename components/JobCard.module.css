@@ -342,13 +342,17 @@
 /* "Not interested" on the candidate dashboard (round 3c): a text button at the
    right end of the meta line, 600 14px. Its 44px tap area spills into the
    card's padding (negative vertical margins), so it adds NO height; it sits
-   above the stretched link; its focus ring sits inside it. */
+   above the stretched link; its focus ring sits inside it.
+   THE MARGIN IS THE META LINE'S OWN HEIGHT, NOT -12px. The design drew -12px,
+   which leaves a 20px box on an 18.9px line (14px x 1.35), and every card
+   came out 1.1px taller — measured on the preview, 6 Dec 2026. 0.675em is half
+   of 1.35em at the button's 14px, so 44px + 2 x (9.45 - 22) = 18.9 exactly. */
 .textAction {
   position: relative;
   z-index: 1;
   flex: none;
   height: 44px;
-  margin: -12px -4px -12px 0;
+  margin: calc(0.675em - 22px) -4px calc(0.675em - 22px) 0;
   padding: 0 8px;
   border: 0;
   border-radius: 8px;

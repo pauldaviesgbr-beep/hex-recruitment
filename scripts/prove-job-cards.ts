@@ -126,7 +126,8 @@ check('THE TAP TARGETS: the card is an <article>, the title link is stretched ov
 // Round 3c: no footer row. "Not interested" sits at the right end of the meta
 // line, and its 44px tap area spills into the padding so it adds no height.
 check('"Not interested": 600 14px, 44px tall, negative vertical margins (adds no height), never wraps, focus ring inside; the meta text takes the rest', () => [
-  /height:\s*44px/.test(rule('textAction')) && /margin:\s*-12px -4px -12px 0/.test(rule('textAction')),
+  // The vertical margin is the meta line's own height: 44 + 2 x (0.675em - 22px) = 18.9 = 14 x 1.35.
+  /height:\s*44px/.test(rule('textAction')) && /margin:\s*calc\(0\.675em - 22px\) -4px calc\(0\.675em - 22px\) 0/.test(rule('textAction')) && /line-height:\s*1\.35/.test(rule('meta')) && /font-size:\s*14px/.test(rule('meta')),
   /font-size:\s*14px/.test(rule('textAction')) && /font-weight:\s*600/.test(rule('textAction')) && /white-space:\s*nowrap/.test(rule('textAction')) && /flex:\s*none/.test(rule('textAction')),
   /\.textAction:focus-visible \{[^}]*outline-offset:\s*-4px/.test(cardCss),
   /display:\s*flex/.test(rule('metaWithAction')) && /flex:\s*1 1 0/.test(rule('metaText')) && /min-width:\s*0/.test(rule('metaText')),
@@ -180,7 +181,7 @@ check('the job page: no Quick Info and no sidebar at any width; one column; Job 
     /\.contentGrid \{\s*display: block;\s*\}/.test(css) && !/grid-template-columns: 1fr 320px/.test(css),
     /detailLabel\}>Pay<|detailLabel\}>Job type</.test(page),
     /detailLabel\}>Shift & schedule<[\s\S]*detailLabel\}>Work location</.test(page),
-    /\.section > \* \{ max-width: 760px; \}/.test(css),
+    /\.section > \* \{ max-width: 760px; \}/.test(css) && /\.jobFooter > \* \{ max-width: 760px; \}/.test(css),
   ]
 }, [false, true, false, true, true])
 check('the dashboards: "Not interested" is a meta-line text button (no ×, no footer); the employer card passes its counts as ownerStats', () => {

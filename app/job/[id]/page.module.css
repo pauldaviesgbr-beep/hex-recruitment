@@ -509,6 +509,7 @@
   padding: 1.5rem 2rem;
   background: #f8fafc;
 }
+.jobFooter > * { max-width: 760px; }
 
 .footerText {
   font-size: 0.85rem;
