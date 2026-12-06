@@ -1120,9 +1120,14 @@
      769       514.19                                 -> shifts 24px (narrow tablet edge)
      820       489.50  (2x2)                          -> 490, exact at Apple's 820
      1023      465.25                                 -> 25px spare
-     1024      583.81  (3x2, narrowest: titles wrap)  -> 584, the band's maximum
-     1199      509.75                                 -> 74px spare, never a shift
-     1200+     509.75  (3x2)                          -> 510, exact at 1280 */
+     1200+     509.75  (3x2)                          -> 510, exact at 1280
+
+   ROUND 3C ANSWERS (6 Dec 2026): 2x2 NOW RUNS TO 1199, 3x2 FROM 1200. The
+   1024–1199 band re-measured on the preview for 830a3d1, natural heights:
+     1024      465.25  (2x2)                          -> 466, exact, the band's maximum
+     1100      465.25                                 -> exact
+     1199      416.31                                 -> 50px spare, never a shift
+   (The other three bands did not move: 570 / 490 / 510 measured again.) */
 @media (max-width: 768px) {
   .heroRolesSection { min-height: 570px; }
 }
@@ -1130,7 +1135,7 @@
   .heroRolesSection { min-height: 490px; }
 }
 @media (min-width: 1024px) and (max-width: 1199px) {
-  .heroRolesSection { min-height: 584px; }
+  .heroRolesSection { min-height: 466px; }
 }
 @media (min-width: 1200px) {
   .heroRolesSection { min-height: 510px; }
