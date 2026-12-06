@@ -90,7 +90,9 @@ async function main() {
   // ── 0. THE SERVED HTML CARRIES NO BASE64 LOGO ─────────────────────────────
   await step('served HTML', async () => {
     // A plain fetch runs no script, so it counts no view.
-    const html = await (await fetch(`${BASE}/job/${gk.id}`, { headers: HEADERS })).text()
+    // Bypass header only: the set-bypass-cookie header answers with a redirect
+    // that sets a cookie, which a plain fetch follows round in a loop.
+    const html = await (await fetch(`${BASE}/job/${gk.id}`, { headers: isPreview ? { 'x-vercel-protection-bypass': BYPASS! } : {} })).text()
     const dataUris = (html.match(/data:image\/[a-z]+;base64,/gi) || []).length
     console.log(`      /job/${gk.id.slice(0, 8)} HTML: ${html.length} bytes, ${dataUris} base64 image(s)`)
     check('the job page HTML carries no base64 image', dataUris === 0, String(dataUris))
@@ -104,7 +106,8 @@ async function main() {
       await step(`Goldenkeys job page at ${w}`, async () => {
         const page = await newPage(browser, w, h)
         const logoRequests: string[] = []
-        page.on('request', req => { if (/logo/i.test(req.url()) && req.resourceType() === 'image') logoRequests.push(req.url()) })
+        // The recruiter's logo URL exactly: Thrive's own lockup is also under /logo/.
+        page.on('request', req => { if (req.url() === gk.company_logo_url) logoRequests.push(req.url()) })
         await page.goto(`${BASE}/job/${gk.id}`, { waitUntil: 'domcontentloaded', timeout: 90000 }); views++
         await settleJob(page)
         await page.waitForFunction(() => (document.querySelector('article:has(h1) [data-badge]') as HTMLElement).dataset.badge === 'logo', null, { timeout: 30000 }).catch(() => {})
