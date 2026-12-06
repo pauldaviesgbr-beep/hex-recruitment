@@ -97,6 +97,62 @@ struct AppJob: Codable, Hashable, Identifiable {
     let town: String?
     let category: String?
     let aboutBlocks: [AboutBlock]?
+    // Job cards phase 3 (6 Dec 2026). Optional for the same reason: a copy
+    // cached by build 30 has none of them and must still decode.
+    let serviceCharge: Bool?
+    /// NEW at 7 days (round 3b). Build 30 reads isNew (48 hours); this does not touch it.
+    let isNewWeek: Bool?
+    /// The website's card model, field for field (lib/appApi appCard).
+    let card: AppCard?
+}
+
+/// What the website's job card draws, sent by /api/app/jobs so the two cards
+/// are drawn from the same values rather than two formatters.
+struct AppCard: Codable, Hashable {
+    let payAmount: String?      // "£36k"
+    let payUnit: String?        // "a year" / "an hour"
+    let payFullAmount: String?  // "£36,000"
+    let payNegotiable: Bool?
+    let payLabel: String?       // "Pay, per year"
+    let place: String?          // "Wiltshire"
+    let contract: String?       // "Full-time, Permanent"
+    let age: String?            // "4 days ago"
+    let byLine: String?         // "via Goldenkeys"
+    let isRecruiter: Bool?
+    let initial: String?        // "G"
+    let logo: String?           // https only, or nil
+}
+
+/// The card's values, with a fallback for a job cached by an earlier build
+/// (no `card`), so an old offline copy still draws a sensible card.
+extension AppJob {
+    var cardPayAmount: String? { card != nil ? card?.payAmount : (payShort ?? pay) }
+    var cardPayUnit: String? { card?.payUnit }
+    var cardPayFull: String? {
+        guard card != nil else { return payLong ?? pay }
+        guard let full = card?.payFullAmount else { return nil }
+        return (card?.payNegotiable ?? false) ? "\(full) (negotiable)" : full
+    }
+    var cardPayLabel: String { card?.payLabel ?? "Pay" }
+    var cardPlace: String { card?.place ?? town ?? place }
+    var cardContract: String? {
+        if let c = card { return c.contract }
+        let f = facts ?? []
+        return f.isEmpty ? type : f.joined(separator: ", ")
+    }
+    var cardAge: String { card?.age ?? postedLabel }
+    var cardByLine: String? { card?.byLine ?? (company.isEmpty ? nil : company) }
+    var cardIsRecruiter: Bool { card?.isRecruiter ?? true }
+    var cardInitial: String {
+        if let i = card?.initial, !i.isEmpty { return i }
+        return company.first(where: { $0.isLetter || $0.isNumber }).map { String($0).uppercased() } ?? "·"
+    }
+    var cardLogo: URL? {
+        guard let s = card?.logo, s.lowercased().hasPrefix("https://") else { return nil }
+        return URL(string: s)
+    }
+    var cardServiceCharge: Bool { (serviceCharge ?? false) && cardPayAmount != nil }
+    var cardIsNew: Bool { isNewWeek ?? isNew }
 }
 
 struct AboutBlock: Codable, Hashable {
@@ -202,6 +258,12 @@ enum ThriveDates {
     /// "08:12" today, "Mon 12 Oct, 18:40" before today. Never "just now".
     static func updated(_ date: Date) -> String {
         Calendar.current.isDateInToday(date) ? format(date, "HH:mm") : format(date, "EEE d MMM, HH:mm")
+    }
+
+    /// "2 DEC" — the APPLIED chip's date, as the website's card writes it.
+    static func chipDay(_ date: Date?) -> String {
+        guard let date = date else { return "" }
+        return format(date, "d MMM").uppercased()
     }
 
     /// "today" or "9 Oct".

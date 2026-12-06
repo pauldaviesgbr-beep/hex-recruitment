@@ -21,6 +21,9 @@ enum TC {
     static let page = Color(red: 246/255, green: 247/255, blue: 249/255)     // #F6F7F9
     static let bannerText = Color(red: 220/255, green: 227/255, blue: 237/255) // #DCE3ED
     static let warning = Color(red: 180/255, green: 83/255, blue: 9/255)     // #B45309
+    // Job cards round 3b, the website's exact values.
+    static let deepBlue = Color(red: 30/255, green: 58/255, blue: 138/255)   // #1E3A8A titles
+    static let payBox = Color(red: 232/255, green: 238/255, blue: 251/255)   // #E8EEFB pay box
 }
 
 /// Pill colours from the website's own stepper (app/applications/page.module.css).
@@ -253,6 +256,16 @@ struct PadSplit<Sidebar: View, Detail: View>: View {
     }
 }
 
+/// A compact job card as a List row (round 3b): 4pt above and below, so 8pt
+/// between cards, 16pt either side, no separator, the page showing through.
+extension View {
+    func cardRow() -> some View {
+        self.listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+}
+
 /// The open row on iPad: a #F6F7F9 fill and a 3pt navy left edge.
 extension View {
     func padSelected(_ on: Bool) -> some View {
@@ -261,46 +274,149 @@ extension View {
     }
 }
 
-func jobMeta(_ job: AppJob) -> String {
-    [job.pay, job.type, job.postedLabel.isEmpty ? nil : job.postedLabel].compactMap { $0 }.joined(separator: " · ")
-}
+// MARK: - The job card, round 3b (6 Dec 2026)
+//
+// The website's card, drawn natively from the same values (/api/app/jobs
+// `card`). The compact card is DenseJobRow (ThriveHome.swift); the large
+// card's top half is JobLargeHead, the head of the job detail.
+// (The old SwiftUI JobCard that sat here was unused; the 3b README removes it.)
 
-struct JobCard: View {
+/// One chip slot at the start of the meta line: Shortlisted, then Applied,
+/// then New. The website's StateChip, natively.
+struct CardChip: View {
     @ObservedObject var store: ThriveStore
     let job: AppJob
-    var selected = false
-    var showBookmark = true
     var body: some View {
-        // TEXT-LED, LIKE THE WEBSITE'S NEW CARDS (design handoff 17): the role,
-        // then pay as the second-loudest thing, then a quiet line saying who
-        // and how fresh. "Full time" is left to the job page: 115 of 119 live
-        // jobs say it, so on a card it tells nobody anything.
-        Card(selected: selected) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 6) {
-                    if job.isNew {
-                        Text("NEW").font(.inter(13, .semibold)).tracking(0.8).foregroundColor(TC.navy)
-                            .padding(.horizontal, 7).padding(.vertical, 3)
-                            .background(TC.hairline).cornerRadius(6)
-                    }
-                    Text(job.title).font(.inter(18, .semibold)).foregroundColor(TC.navy)
-                        .fixedSize(horizontal: false, vertical: true)
-                    payAndPlace
-                    Text([job.company, job.postedLabel].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.inter(16)).foregroundColor(TC.muted)
-                }
-                Spacer(minLength: 0)
-                if showBookmark { BookmarkButton(store: store, job: job).padding(.top, -10).padding(.trailing, -10) }
-            }
+        let app = store.applications.first { $0.job?.id == job.id }
+        if let app = app, app.status == "shortlisted" {
+            chipText("SHORTLISTED").foregroundColor(.white)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(TC.navy).cornerRadius(5)
+        } else if let app = app {
+            let d = ThriveDates.chipDay(ThriveDates.parse(app.appliedAt))
+            chipText(d.isEmpty ? "APPLIED" : "APPLIED \(d)").foregroundColor(TC.navy)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(TC.navy, lineWidth: 1.5))
+        } else if job.cardIsNew {
+            chipText("NEW").foregroundColor(TC.navy)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(TC.yellow).cornerRadius(5)
         }
     }
+    private func chipText(_ s: String) -> Text {
+        Text(s).font(.inter(12, .semibold)).tracking(0.72)
+    }
+}
 
-    private var payAndPlace: Text {
-        if let pay = job.pay {
-            return Text(pay).font(.inter(17, .bold)).foregroundColor(TC.navy)
-                + Text(" · \(job.place)").font(.inter(16)).foregroundColor(TC.ink2)
+/// THE RECRUITER BADGE (Paul's decision, 6 Dec 2026). The logo in a white
+/// square with a 1px #DFE3EA border, fitted with 4px padding; the one-letter
+/// navy tile underneath it, which is all that shows while the logo loads, if
+/// it fails, or with no signal and no cached copy. Never an empty square.
+/// AsyncImage uses the shared URL cache, so a logo the server marks cacheable
+/// is still there in airplane mode; one marked no-cache falls back to the tile.
+struct RecruiterBadgeView: View {
+    let logo: URL?
+    let initial: String
+    let name: String
+    var size: CGFloat = 40
+    var body: some View {
+        let radius: CGFloat = size >= 44 ? 11 : 10
+        ZStack {
+            RoundedRectangle(cornerRadius: radius).fill(TC.navy)
+            Text(initial).font(.inter(size >= 44 ? 19 : 17, .bold)).foregroundColor(TC.yellow)
+            if let url = logo {
+                AsyncImage(url: url) { phase in
+                    if case .success(let image) = phase {
+                        image.resizable().scaledToFit()
+                            .padding(4)
+                            .frame(width: size, height: size)
+                            .background(Color.white)
+                            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(TC.border, lineWidth: 1))
+                    } else {
+                        // Loading or failed: the letter tile beneath shows.
+                        Color.clear
+                    }
+                }
+            }
         }
-        return Text(job.place).font(.inter(16)).foregroundColor(TC.ink2)
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: radius))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+    }
+}
+
+/// The large card's top half, without its border or buttons (design 08 and
+/// 09): badge + recruiter · posted, the chip; the title; the pay panel; the
+/// facts. White, on the job detail. `pad` is the iPad item pane.
+struct JobLargeHead: View {
+    @ObservedObject var store: ThriveStore
+    let job: AppJob
+    var pad = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 10) {
+                RecruiterBadgeView(logo: job.cardLogo, initial: job.cardInitial, name: job.company, size: pad ? 44 : 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(job.company).font(.inter(pad ? 16 : 15, .semibold)).foregroundColor(TC.navy)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text([job.cardIsRecruiter ? "Recruiter" : "Employer", job.cardAge.isEmpty ? nil : "posted \(job.cardAge)"]
+                            .compactMap { $0 }.joined(separator: " · "))
+                        .font(.inter(14)).foregroundColor(TC.muted)
+                }
+                Spacer(minLength: 8)
+                CardChip(store: store, job: job)
+            }
+
+            // The website's large title: 700, #1E3A8A, 27 on a phone, 32 from
+            // 768. The design asks for Bricolage 700 32 in the iPad pane;
+            // Bricolage is not bundled in the app, so Inter stands in.
+            Text(job.title).font(.inter(pad ? 32 : 27, .bold)).tracking(pad ? -0.64 : -0.54)
+                .foregroundColor(job.isClosed ? TC.ink2 : TC.deepBlue)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let full = job.cardPayFull {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(job.cardPayLabel).font(.inter(15)).foregroundColor(TC.ink2)
+                    Text(full).font(.inter(30, .bold)).monospacedDigit().foregroundColor(TC.navy)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if job.cardServiceCharge {
+                        Text("Includes service charge, as the advert says").font(.inter(15)).foregroundColor(TC.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.horizontal, 18).padding(.vertical, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(TC.payBox)
+                .cornerRadius(14)
+            }
+
+            // Place and contract side by side when they fit, stacked when not,
+            // so a long place wraps instead of running off the screen.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 16) {
+                    fact("mappin.and.ellipse", job.cardPlace).fixedSize()
+                    if let c = job.cardContract { fact("clock", c).fixedSize() }
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    fact("mappin.and.ellipse", job.cardPlace)
+                    if let c = job.cardContract { fact("clock", c) }
+                }
+            }
+
+            if job.isClosed {
+                Text("This job has closed").font(.inter(16, .semibold)).foregroundColor(TC.warning)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func fact(_ symbol: String, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundColor(TC.muted)
+            Text(text).font(.inter(16)).foregroundColor(TC.ink2).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -418,20 +534,20 @@ struct JobsScreen: View {
             } else if list.isEmpty {
                 noResults.plainRow()
             } else {
-                // H4: the dense list, edge to edge, white, hairlines between.
+                // Round 3b: compact cards, 8pt apart, on the page grey. On iPad
+                // the list cards carry no bookmark (Save is in the item pane)
+                // and the open job's card has the 1.5px #1E3A8A border.
                 ForEach(list) { job in
                     DenseJobRow(store: store, job: job, showBookmark: hSize != .regular,
                                 highlighted: hSize == .regular && selection == job.id)
                         .tag(job.id)
-                        .listRowInsets(EdgeInsets())
-                        .padSelected(hSize == .regular && selection == job.id)
-                        .listRowSeparatorTint(TC.hairline)
+                        .cardRow()
                 }
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(Color.white)
+        .background(TC.page)
         .refreshable { store.refreshJobs() }
         }
     }
@@ -647,52 +763,55 @@ struct JobDetailScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // Round 3b (design 08/09): a white bar. Share and Save in it on a
+            // phone (Save as the bookmark glyph); on iPad, Share and a labelled
+            // Save, with Apply inline in the head.
             DetailTopBar(title: headerGone ? job.title : nil,
                          backTitle: backTitle,
-                         back: inPane ? nil : { dismiss() }) {
+                         back: inPane ? nil : { dismiss() },
+                         light: true) {
                 if let url = URL(string: job.url) {
                     ShareLink(item: url, subject: Text(job.title), message: Text("\(job.title) at \(job.company)")) {
                         Image(systemName: "square.and.arrow.up").font(.system(size: 20, weight: .medium))
-                            .foregroundColor(.white).frame(width: 44, height: 44)
+                            .foregroundColor(TC.navy).frame(width: 44, height: 44)
                     }.accessibilityLabel("Share this job")
                 }
-                // Save is a labelled button beside Apply now, not a glyph here.
+                if !job.isClosed {
+                    if hSize == .regular {
+                        SaveJobButton(store: store, job: job).frame(width: 120).padding(.leading, 8)
+                    } else {
+                        BookmarkButton(store: store, job: job, tint: TC.deepBlue)
+                    }
+                }
             }
+            .overlay(alignment: .bottom) { if headerGone { Rectangle().fill(TC.hairline).frame(height: 1) } }
             ScrollView {
                 VStack(spacing: 0) {
-                // H5: the website's dark header, made native. Title, who and
-                // where, pay written out large, then the facts as soft chips.
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(job.title).font(.inter(26, .heavy)).tracking(-0.5)
-                        .foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
-                    Text("\(job.company) · \(job.place)").font(.inter(16, .medium)).foregroundColor(TC.bannerText)
-                    if let pay = job.payLong ?? job.pay {
-                        Text(pay).font(.inter(22, .heavy)).foregroundColor(.white).padding(.top, 2)
-                    }
-                    if !chips.isEmpty {
-                        FlowChips(items: chips).padding(.top, 2)
-                    }
-                    if job.isClosed {
-                        Text("This job has closed").font(.inter(16, .semibold)).foregroundColor(Color(red: 1, green: 0.78, blue: 0.5))
-                    }
-                    // Up to 400, never exactly: on a 10.2-inch iPad the detail
-                    // pane is about 410 wide, and a fixed 400 plus the margins
-                    // pushed the whole page past the screen's right edge.
-                    if hSize == .regular { applyArea.frame(maxWidth: 400).padding(.top, 6) }
+                // The large card's top half, without its border or buttons:
+                // the recruiter badge, the title, the pay panel, the facts.
+                VStack(alignment: .leading, spacing: 16) {
+                    JobLargeHead(store: store, job: job, pad: hSize == .regular)
+                    // iPad: Apply inline under the facts, 240 x 52. Up to 240,
+                    // never more, so a narrow pane cannot push it off screen.
+                    if hSize == .regular { applyArea.frame(maxWidth: job.isClosed || !store.online ? 400 : 240) }
                 }
                 .frame(maxWidth: 640, alignment: .leading)
                 .padding(.horizontal, hSize == .regular ? 32 : 20)
                 .padding(.top, 8).padding(.bottom, 22)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(TC.navy)
                 .background(GeometryReader { g in
-                    // Once the header has gone, its title moves into the bar.
+                    // Once the head has gone, its title moves into the bar.
                     let bottom = g.frame(in: .named("jobdetail")).maxY
                     Color.clear.onChange(of: bottom) { v in
                         let gone = v < 8
                         if gone != headerGone { withAnimation(.easeOut(duration: 0.15)) { headerGone = gone } }
                     }
                 })
+
+                Rectangle().fill(TC.hairline).frame(height: 1)
+                    .frame(maxWidth: 640)
+                    .padding(.horizontal, hSize == .regular ? 32 : 20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
                 VStack(alignment: .leading, spacing: 0) {
                     aboutSection
@@ -708,7 +827,6 @@ struct JobDetailScreen: View {
                 }
             }
             .coordinateSpace(name: "jobdetail")
-            .background(alignment: .top) { TC.navy.frame(height: 400) }
             if hSize != .regular {
                 applyArea
                     .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 12)
@@ -718,8 +836,10 @@ struct JobDetailScreen: View {
         }
         .background(Color.white)
         .toolbar(.hidden, for: .navigationBar)
-        .onAppear { if hSize != .regular { store.hideTabBar = true } }
-        .onDisappear { store.hideTabBar = false }
+        .onAppear {
+            if hSize != .regular { store.hideTabBar = true; store.darkStatusBar = true }
+        }
+        .onDisappear { store.hideTabBar = false; store.darkStatusBar = false }
     }
 
     /// Type, contract and age (H5).
@@ -759,14 +879,12 @@ struct JobDetailScreen: View {
             }
             .padding(16).background(TC.page).cornerRadius(14)
         } else {
-            HStack(spacing: 10) {
-                // On iPad this sits in the navy header; on a phone, the white footer.
-                SaveJobButton(store: store, job: job, onNavy: hSize == .regular)
-                    .frame(width: hSize == .regular ? 150 : 120)
-                PrimaryButton(title: "Apply now", yellow: true) {
-                    if store.signedIn { store.openWeb("/job/\(job.id)?apply=1", backTitle) }
-                    else { store.requireSignIn(then: .apply(job)) }
-                }
+            // Round 3b: Apply alone — Save is in the bar now (the bookmark on a
+            // phone, a labelled Save on iPad). A phone's footer runs it full
+            // width; on iPad it sits inline in the head at 240 x 52.
+            PrimaryButton(title: "Apply", yellow: true) {
+                if store.signedIn { store.openWeb("/job/\(job.id)?apply=1", backTitle) }
+                else { store.requireSignIn(then: .apply(job)) }
             }
         }
     }
@@ -897,26 +1015,24 @@ struct SavedScreen: View {
             .background(TC.page)
             .refreshable { store.refreshSaved() }
         } else {
-            // R2: one rounded container, 16pt below the band; the R1 row with
-            // the pay and the advert's age; swipe left removes, and so does the
-            // filled bookmark, with Undo.
+            // Round 3b: the same compact cards as the Jobs tab, 8pt apart;
+            // swipe left removes, and so does the filled bookmark, with Undo.
+            // Saved works offline: every card draws from the cached job.
             List(selection: $selection) {
                 Section {
                     ForEach(store.saved) { item in
                         DenseJobRow(store: store, job: item.job, showBookmark: hSize != .regular,
                                     highlighted: hSize == .regular && selection == item.id)
                             .tag(item.id)
-                            .listRowInsets(EdgeInsets())
-                            .padSelected(hSize == .regular && selection == item.id)
-                            .listRowSeparatorTint(TC.hairline)
+                            .cardRow()
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                 Button(role: .destructive) { store.toggleSave(item.job) } label: { Label("Remove", systemImage: "bookmark.slash") }
                             }
                     }
                 }
             }
-            .listStyle(.insetGrouped)
-            .environment(\.defaultMinListHeaderHeight, 16)
+            .listStyle(.plain)
+            .environment(\.defaultMinListHeaderHeight, 12)
             .scrollContentBackground(.hidden)
             .background(TC.page)
             .refreshable { store.refreshSaved() }

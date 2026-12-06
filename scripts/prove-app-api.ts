@@ -45,6 +45,18 @@ async function main() {
   check(jobs.every(j => !tag.test(j.about) && ![...j.responsibilities, ...j.requirements, ...j.benefits].some(t => tag.test(t))),
     `no HTML tag reaches the app (rows holding HTML: ${rawHtml})`)
 
+  // Job cards phase 3: the app card draws from the website's own card model.
+  const { jobCardModel, NEW_WITHIN_DAYS } = await import('../lib/jobCard')
+  const { supabaseJobToJob } = await import('../lib/types')
+  const web = rows.map((r: any) => jobCardModel({ ...supabaseJobToJob(r), employmentType: r.employment_type || [] }))
+  check(jobs.every((j, i) => j.card.payAmount === (web[i].pay?.amount ?? null) && j.card.payFullAmount === (web[i].payFull?.amount ?? null)
+    && j.card.place === web[i].place && j.card.contract === web[i].contract && j.card.byLine === web[i].byLine && j.card.initial === web[i].initial),
+    'the app card carries exactly the website card\'s pay, place, contract, "via" and letter')
+  check(jobs.every((j, i) => j.serviceCharge === web[i].serviceCharge), `the service-charge flag matches the website card on every job (${jobs.filter(j => j.serviceCharge).length} flagged)`)
+  check(jobs.every((j, i) => j.isNewWeek === web[i].isNew), `isNewWeek is the website's ${NEW_WITHIN_DAYS}-day rule (${jobs.filter(j => j.isNewWeek).length} new) and isNew stays 48 hours for build 30 (${jobs.filter(j => j.isNew).length} new)`)
+  check(jobs.every(j => j.card.logo === null || /^https:\/\//.test(j.card.logo)), `the logo is https or null, never base64 (${jobs.filter(j => j.card.logo).length} of ${jobs.length} carry one)`)
+  check(jobs.every(j => !(j.isNew && !j.isNewWeek)), 'nothing new at 48 hours is old at 7 days')
+
   const counts = new Map<string, number>()
   for (const j of jobs) if (j.region) counts.set(j.region.label, (counts.get(j.region.label) || 0) + 1)
   const regioned = jobs.filter(j => j.region).length

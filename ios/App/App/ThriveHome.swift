@@ -6,67 +6,121 @@ import SwiftUI
 // yellow Search; then three jobs; then "See all", Shifts, and (signed out) the
 // sign-up card. The full list is its own screen (JobsScreen, H4).
 
-/// One dense job row, everywhere (design R1, build 17 review): the title,
-/// clamped at two lines, then "£59k · London · 4 days ago" with the age
-/// quieter. No type and no recruiter: they live on the job page.
-/// A closed job (Saved only) keeps its title, loses its pay, and says so.
+/// THE COMPACT CARD, round 3b ("card B"), the same card as the website's board
+/// (components/JobCard.tsx), drawn from the same values (/api/app/jobs `card`):
+///   title (#1E3A8A, 17 semibold, NEVER clamped — the old two-line clamp is gone)  [bookmark]
+///   [£36k a year  incl. service charge]  Wiltshire · Full-time, Permanent
+///   [CHIP] 2 days ago · via Goldenkeys
+/// A white card, 1px #DFE3EA border, 14 radius, padding 11 4 12 16, 8pt
+/// between cards. No pay box when there is no pay. On iPad the open job's card
+/// gets a 1.5px #1E3A8A border instead. A closed job (Saved only) keeps its
+/// title, loses its pay, and says so.
 struct DenseJobRow: View {
     @ObservedObject var store: ThriveStore
     let job: AppJob
     var showBookmark = true
-    /// The open row on iPad (PadSplit): #F6F7F9 instead of white.
+    /// The open card on iPad (PadSplit): a 1.5px #1E3A8A border.
     var highlighted = false
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                // Line height 1.3 at 17pt: 22.1pt, so 5pt between lines.
                 Text(job.title).font(.inter(17, .semibold))
-                    .foregroundColor(job.isClosed ? TC.ink2 : TC.navy)
-                    .lineSpacing(2).lineLimit(2)
+                    .foregroundColor(job.isClosed ? TC.ink2 : TC.deepBlue)
+                    .lineSpacing(5)
+                    .fixedSize(horizontal: false, vertical: true)
                 if job.isClosed {
                     Text("This job has closed").font(.inter(16, .semibold)).foregroundColor(TC.warning)
                 } else {
-                    metaLine.fixedSize(horizontal: false, vertical: true)
+                    payAndPlace
+                    metaLine
                 }
             }
+            .padding(.top, 11).padding(.bottom, 12).padding(.leading, 16)
             Spacer(minLength: 0)
-            if showBookmark { BookmarkButton(store: store, job: job).padding(.top, -10).padding(.trailing, -8) }
+            if showBookmark {
+                // The 44pt target keeps the light haptic and the offline set
+                // (ThriveStore.toggleSave); it is its own button, so a tap on
+                // it never opens the job.
+                BookmarkButton(store: store, job: job, tint: TC.deepBlue).padding(.top, 2)
+            } else {
+                Color.clear.frame(width: 12, height: 1)
+            }
         }
-        .padding(.vertical, 12).padding(.leading, 16).padding(.trailing, 8)
+        .padding(.trailing, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(highlighted ? TC.page : Color.white)
+        .background(Color.white)
         .overlay(alignment: .leading) {
             if job.isClosed { Rectangle().fill(TC.warning).frame(width: 3) }
         }
-        .contentShape(Rectangle())
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .strokeBorder(highlighted ? TC.deepBlue : TC.border, lineWidth: highlighted ? 1.5 : 1)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 14))
     }
 
-    private var metaLine: Text {
-        let place = Text(job.town ?? job.place).font(.inter(16)).foregroundColor(TC.ink2)
-        let age = job.postedLabel.isEmpty ? Text("")
-            : Text(" · ").font(.inter(16)).foregroundColor(TC.ink2) + Text(job.postedLabel).font(.inter(16)).foregroundColor(TC.muted)
-        if let pay = job.payShort ?? job.pay {
-            return Text(pay).font(.inter(16, .bold)).foregroundColor(TC.navy)
-                + Text(" · ").font(.inter(16)).foregroundColor(TC.ink2) + place + age
+    /// The pay box, then "{place} · {contract}" beside it when it fits on one
+    /// line, under it when it does not (as the website does at 390). A long
+    /// place wraps rather than running off the card: WrapLayout measures each
+    /// piece at its one-line width, so it is not used here.
+    private var payAndPlace: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 8) {
+                payBox
+                placeText.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                payBox
+                placeText.fixedSize(horizontal: false, vertical: true)
+            }
         }
-        return place + age
+    }
+
+    @ViewBuilder private var payBox: some View {
+        if let amount = job.cardPayAmount {
+            (Text(amount).font(.inter(16, .bold)).foregroundColor(TC.navy)
+                + Text(job.cardPayUnit.map { " \($0)" } ?? "").font(.inter(14)).foregroundColor(TC.ink2)
+                + Text(job.cardServiceCharge ? "  incl. service charge" : "").font(.inter(13, .medium)).foregroundColor(TC.ink2))
+                .monospacedDigit()
+                .fixedSize()
+                .padding(.horizontal, 9).padding(.vertical, 4)
+                .background(TC.payBox)
+                .cornerRadius(8)
+        }
+    }
+
+    private var placeText: Text {
+        Text([job.cardPlace, job.cardContract].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+            .font(.inter(15)).foregroundColor(TC.ink2)
+    }
+
+    /// An optional chip, then "{age} · via {recruiter}".
+    private var metaLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            CardChip(store: store, job: job)
+            Text([job.cardAge.isEmpty ? nil : job.cardAge, job.cardByLine].compactMap { $0 }.joined(separator: " · "))
+                .font(.inter(14)).foregroundColor(TC.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
-/// Rows in a white rounded container, hairlines between them.
+/// Home's "Newest" and "For you": compact cards in a vertical list, 8pt apart
+/// (round 3b; no sideways row). Each card is its own card now, not a row in a
+/// shared container.
 struct JobsContainer: View {
     @ObservedObject var store: ThriveStore
     let jobs: [AppJob]
     let open: (AppJob) -> Void
     var body: some View {
-        VStack(spacing: 1) {
+        VStack(spacing: 8) {
             ForEach(jobs) { job in
                 Button { open(job) } label: { DenseJobRow(store: store, job: job) }
                     .buttonStyle(.plain)
             }
         }
-        .background(TC.hairline)
-        .cornerRadius(16)
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(TC.border, lineWidth: 1))
     }
 }
 

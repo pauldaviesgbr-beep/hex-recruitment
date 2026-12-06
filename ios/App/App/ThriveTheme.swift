@@ -134,11 +134,15 @@ struct DetailTopBar<Trailing: View>: View {
     var title: String? = nil
     var backTitle: String? = nil
     var back: (() -> Void)? = nil
+    /// Job cards round 3b: the job detail is white, so its bar is too — navy
+    /// glyphs on white (design 08). Every other pushed screen keeps the navy bar.
+    var light = false
     @ViewBuilder var trailing: () -> Trailing
     var body: some View {
+        let ink: Color = light ? TC.navy : .white
         ZStack {
             if let title = title {
-                Text(title).font(.inter(17, .semibold)).foregroundColor(.white)
+                Text(title).font(.inter(17, .semibold)).foregroundColor(ink)
                     .lineLimit(1).padding(.horizontal, 96)
                     .transition(.opacity)
             }
@@ -149,7 +153,7 @@ struct DetailTopBar<Trailing: View>: View {
                             Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold))
                             if let t = backTitle { Text(t).font(.inter(17, .medium)).lineLimit(1) }
                         }
-                        .foregroundColor(.white).frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                        .foregroundColor(ink).frame(minWidth: 44, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -162,7 +166,7 @@ struct DetailTopBar<Trailing: View>: View {
         .padding(.horizontal, 12)
         .frame(height: 52)
         .frame(maxWidth: .infinity)
-        .background(TC.navy.ignoresSafeArea(edges: .top))
+        .background((light ? Color.white : TC.navy).ignoresSafeArea(edges: .top))
     }
 }
 
