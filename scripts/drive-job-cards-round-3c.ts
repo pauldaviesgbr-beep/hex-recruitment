@@ -116,10 +116,10 @@ async function main() {
   const browser = await chromium.launch()
   try {
     // ── 1. HOME, signed out: columns, cards, reserve ────────────────────────
-    const SHOTS: Record<number, string> = { 1280: '01-home-newest-1280.png', 820: '01b-home-newest-820.png', 390: '01c-home-newest-390.png' }
-    const COLS: Record<number, number> = { 390: 1, 820: 2, 1024: 3, 1280: 3 }
+    const SHOTS: Record<number, string> = { 1024: '01-home-newest-1024.png', 1280: '01-home-newest-1280.png', 820: '01b-home-newest-820.png', 390: '01c-home-newest-390.png' }
+    const COLS: Record<number, number> = { 390: 1, 820: 2, 1024: 2, 1280: 3 }
     const measured: string[] = []
-    for (const [w, h] of [[390, 844], [820, 1180], [1024, 900], [1280, 900], [360, 800], [414, 896], [768, 1024], [769, 1024], [1023, 900], [1199, 900]] as const) {
+    for (const [w, h] of [[390, 844], [820, 1180], [1024, 900], [1280, 900], [360, 800], [414, 896], [768, 1024], [769, 1024], [1023, 900], [1100, 900], [1199, 900], [1200, 900]] as const) {
       await step(`home at ${w}`, async () => {
         const ctx = await newCtx(browser, BASE, w, h); const page = await ctx.newPage()
         await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded', timeout: 90000 })
@@ -131,7 +131,7 @@ async function main() {
         measured.push(`${w}: natural ${m.natural}px, reserve ${m.reserve}, shift ${shift}px`)
         console.log(`      home at ${w}: ${m.cards.length} cards in ${cols} column(s); card heights ${m.cards.map(c => c.h).join('/')}; section natural ${m.natural}px (rendered ${m.rendered}) against ${m.reserve} → cold-load shift ${shift}px`)
         if (w in COLS) {
-          check(`home at ${w}: ${COLS[w]} column(s), ${w < 769 ? 3 : w < 1024 ? 4 : 6} cards`, cols === COLS[w] && m.cards.length === (w < 769 ? 3 : w < 1024 ? 4 : 6), `${cols} cols, ${m.cards.length} cards`)
+          check(`home at ${w}: ${COLS[w]} column(s), ${w < 769 ? 3 : w < 1200 ? 4 : 6} cards`, cols === COLS[w] && m.cards.length === (w < 769 ? 3 : w < 1200 ? 4 : 6), `${cols} cols, ${m.cards.length} cards`)
           check(`home at ${w}: the compact card (bookmark, no "View job"), no title clamped or different from the database`,
             m.cards.every(c => c.bookmark && !c.large && !c.clamped && c.title === dbTitle.get(c.id)))
           check(`home at ${w}: the reserve holds the settled roles (shift ≤ 1px, over-reserved by no more than 2px)`, shift <= 1 && shift >= -2, `${shift}px`)

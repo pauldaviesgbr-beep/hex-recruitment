@@ -231,11 +231,11 @@ check(
   true
 )
 check(
-  'three rows at 390, a 2x2 of four from 769, a 3x2 of six from 1024 (design 26, A; round 3c gap 12)',
+  'three rows at 390, a 2x2 of four from 769, a 3x2 of six from 1200 (round 3c answers; gap 12)',
   () => {
     const base = css.split('@media (min-width: 769px)')[0]
     const desktop = css.split('@media (min-width: 769px)')[1] || ''
-    const wide = css.split('@media (min-width: 1024px)')[1] || ''
+    const wide = css.split('@media (min-width: 1200px)')[1] || ''
     return [
       /newestRoles\.slice\(0, 3\)\.map/.test(pageCode) && /newestRoles\.slice\(0, 6\)\.map/.test(pageCode) && /\.limit\(6\)/.test(pageCode),
       /\.homeGrid\s*\{\s*display:\s*none/.test(base),
