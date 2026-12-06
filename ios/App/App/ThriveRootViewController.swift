@@ -92,6 +92,10 @@ class ThriveRootViewController: UIViewController, UITabBarDelegate {
     private var tabs: [Tab] = []
     private var role: Role?
     private var roleUserId: String?
+    /// True when `role` came from the server this session. False when it is
+    /// the one remembered on the phone, used only because the server could not
+    /// be reached: it is asked again as soon as the connection is back.
+    private var roleConfirmed = false
     private var session: ThriveSession?
     private var currentPath = "/"
 
@@ -244,6 +248,13 @@ class ThriveRootViewController: UIViewController, UITabBarDelegate {
             guard requested else { return }
             self?.store.signInRequested = false
             self?.presentSignIn()
+        }.store(in: &cancellables)
+
+        // Offline -> online: a remembered role is checked with the server.
+        // Online -> offline before the role was known: use the remembered one.
+        store.$online.dropFirst().removeDuplicates().receive(on: DispatchQueue.main).sink { [weak self] _ in
+            guard let self = self, self.session != nil, !self.roleConfirmed else { return }
+            self.apply(self.session)
         }.store(in: &cancellables)
 
         bridge.onCookiesChanged = { [weak self] in self?.refreshSession() }
@@ -528,6 +539,10 @@ class ThriveRootViewController: UIViewController, UITabBarDelegate {
             session = nil
             role = nil
             roleUserId = nil
+            roleConfirmed = false
+            // Sign-out clears what the phone holds (design rule): the
+            // remembered role goes with the rest.
+            ThriveRootViewController.forgetRoles()
             unreadMessages = 0
             unreadNotifications = 0
             unreadAskedAt = nil
@@ -543,53 +558,102 @@ class ThriveRootViewController: UIViewController, UITabBarDelegate {
         let previousToken = session?.accessToken
         session = newSession
         store.signedIn = true
-        if roleUserId == newSession.userId, role != nil {
+        if roleUserId == newSession.userId, role != nil, roleConfirmed {
             // A fresh token (the web page refreshed it): send any saves waiting on it.
             if newSession.accessToken != previousToken { store.syncPending() }
             updateBar()
             return
         }
-        // An expired token gets a 401; the web page refreshes it and the cookie
-        // change brings us back here. Until then the bar stays hidden.
-        if newSession.isExpired { updateBar(); return }
         let userId = newSession.userId
+        // An expired token gets a 401; the web page refreshes it and the cookie
+        // change brings us back here. Until then the bar stays hidden — unless
+        // there is no connection, when the web page cannot refresh it at all.
+        if newSession.isExpired {
+            if !store.online { useRememberedRole(for: userId) } else { updateBar() }
+            return
+        }
         newSession.get("employer_profiles?select=id&user_id=eq.\(userId)&limit=1") { [weak self] status, data in
             guard let self = self else { return }
             guard status == 200, let data = data,
                   let rows = try? JSONSerialization.jsonObject(with: data) as? [Any] else {
-                self.updateBar()   // unknown: stay hidden, try again on the next change
+                // Status 0 is no answer at all: the server could not be
+                // reached. Only then is the remembered role used. An answer
+                // that is an error (401, 500) is not guessed past.
+                if status == 0 { self.useRememberedRole(for: userId) } else { self.updateBar() }
                 return
             }
-            let previous = self.role
-            self.role = rows.isEmpty ? .candidate : .employer
-            self.roleUserId = userId
-            if self.role == .candidate && previous != .candidate {
-                self.store.refreshAll()
-                self.store.registerDeviceToken()
-                self.tabs = ThriveRootViewController.candidateTabs
-                self.dismissSignIn()
-                // G2: an existing candidate goes back to the screen they came
-                // from. Messages was a placeholder while signed out and is the
-                // website signed in; Profile is native either way (host 4 out,
-                // host 5 in, through the tab). First launch: Jobs (A1).
-                let back = self.nativeIndex
-                if let b = back, b >= 3 { self.selectTab(b) } else { self.showNative(back ?? 0) }
-                self.finishPendingAction()
-            } else if self.role == .employer && previous != .employer {
-                // G8: an employer gets the four employer tabs, all website.
-                self.dismissSignIn()
-                self.store.pendingAfterSignIn = nil
-                self.tabs = ThriveRootViewController.employerTabs
-                if self.nativeIndex != nil {
-                    self.bridge.go(to: "/employer/dashboard")
-                    self.showWeb(openedFrom: nil)
-                } else {
-                    self.updateBar()
-                }
+            let found: Role = rows.isEmpty ? .candidate : .employer
+            ThriveRootViewController.rememberRole(found, for: userId)
+            self.setRole(found, for: userId, confirmed: true)
+        }
+    }
+
+    /// Offline: the tab set from the last time the server answered for this
+    /// person on this phone. It came from the same row, so it is the right bar
+    /// unless the account changed side since — and it is checked again the
+    /// moment the connection is back. Never remembered: the bar stays hidden.
+    private func useRememberedRole(for userId: String) {
+        guard let remembered = ThriveRootViewController.rememberedRole(for: userId) else {
+            updateBar()
+            return
+        }
+        setRole(remembered, for: userId, confirmed: false)
+    }
+
+    private func setRole(_ newRole: Role, for userId: String, confirmed: Bool) {
+        let previous = self.role
+        self.role = newRole
+        self.roleUserId = userId
+        self.roleConfirmed = confirmed
+        if self.role == .candidate && previous != .candidate {
+            self.store.refreshAll()
+            self.store.registerDeviceToken()
+            self.tabs = ThriveRootViewController.candidateTabs
+            self.dismissSignIn()
+            // G2: an existing candidate goes back to the screen they came
+            // from. Messages was a placeholder while signed out and is the
+            // website signed in; Profile is native either way (host 4 out,
+            // host 5 in, through the tab). First launch: Jobs (A1).
+            let back = self.nativeIndex
+            if let b = back, b >= 3 { self.selectTab(b) } else { self.showNative(back ?? 0) }
+            self.finishPendingAction()
+        } else if self.role == .employer && previous != .employer {
+            // G8: an employer gets the four employer tabs, all website.
+            self.dismissSignIn()
+            self.store.pendingAfterSignIn = nil
+            self.tabs = ThriveRootViewController.employerTabs
+            if self.nativeIndex != nil {
+                self.bridge.go(to: "/employer/dashboard")
+                self.showWeb(openedFrom: nil)
             } else {
                 self.updateBar()
             }
+        } else {
+            self.updateBar()
         }
+    }
+
+    // MARK: - The remembered role (one per signed-in user, on this phone)
+
+    private static let rolesKey = "thrive.roleByUser"
+
+    private static func rememberRole(_ role: Role, for userId: String) {
+        var all = (UserDefaults.standard.dictionary(forKey: rolesKey) as? [String: String]) ?? [:]
+        all[userId] = role == .employer ? "employer" : "candidate"
+        UserDefaults.standard.set(all, forKey: rolesKey)
+    }
+
+    private static func rememberedRole(for userId: String) -> Role? {
+        let all = (UserDefaults.standard.dictionary(forKey: rolesKey) as? [String: String]) ?? [:]
+        switch all[userId] {
+        case "employer": return .employer
+        case "candidate": return .candidate
+        default: return nil
+        }
+    }
+
+    private static func forgetRoles() {
+        UserDefaults.standard.removeObject(forKey: rolesKey)
     }
 
     private func pathChanged(_ path: String) {
