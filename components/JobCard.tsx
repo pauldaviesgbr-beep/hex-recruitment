@@ -40,7 +40,7 @@
 
 import Link from 'next/link'
 import type { MouseEvent, ReactNode, Ref } from 'react'
-import { useId } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { Job } from '@/lib/mockJobs'
 import { appliedChipDate, jobCardModel, postedDayMonth } from '@/lib/jobCard'
 import styles from './JobCard.module.css'
@@ -218,6 +218,49 @@ function Clock() {
   )
 }
 
+/**
+ * THE RECRUITER BADGE (6 Dec 2026, Paul's decision; replaces the 3c tile on the
+ * LARGE card only — compact cards stay text-only). A white square with a 1px
+ * #DFE3EA border holding the logo at object-fit: contain with 4px padding.
+ *
+ * NEVER A BROKEN IMAGE AND NEVER AN EMPTY BOX: the letter tile is drawn first
+ * and stays underneath until the logo has actually loaded; if it fails, or the
+ * advert has no usable https logo, the tile is all there is. The square is the
+ * same fixed size in every state, so nothing moves when the logo arrives.
+ */
+function RecruiterBadge({ logo, initial, company }: { logo: string | null; initial: string; company: string }) {
+  const [state, setState] = useState<'loading' | 'loaded' | 'failed'>('loading')
+  const img = useRef<HTMLImageElement>(null)
+  // A cached image can finish before hydration attaches onLoad, so ask the
+  // element itself once mounted rather than waiting for an event that has gone.
+  useEffect(() => {
+    const el = img.current
+    if (el && el.complete) setState(el.naturalWidth > 0 ? 'loaded' : 'failed')
+  }, [logo])
+  const showLogo = !!logo && state !== 'failed'
+  return (
+    <span className={`${styles.badge} ${showLogo && state === 'loaded' ? styles.badgeLoaded : ''}`} data-badge={showLogo && state === 'loaded' ? 'logo' : 'letter'}>
+      <span className={styles.tile} aria-hidden="true">{initial}</span>
+      {showLogo && (
+        // A plain <img>, one request to the storage URL — deliberately not
+        // next/image and never base64 (see recruiterLogoUrl).
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          ref={img}
+          src={logo!}
+          alt={company}
+          className={styles.badgeLogo}
+          width={44}
+          height={44}
+          decoding="async"
+          onLoad={() => setState('loaded')}
+          onError={() => setState('failed')}
+        />
+      )}
+    </span>
+  )
+}
+
 function LargeCard({ job, actions, applied, appliedAt, shortlisted, as = 'h1' }: JobCardProps) {
   const m = jobCardModel(job)
   const H = as
@@ -233,7 +276,7 @@ function LargeCard({ job, actions, applied, appliedAt, shortlisted, as = 'h1' }:
     <article className={styles.large}>
       <div className={styles.lgMain}>
         <div className={styles.lgTop}>
-          <span className={styles.tile} aria-hidden="true">{m.initial}</span>
+          <RecruiterBadge logo={m.logo} initial={m.initial} company={m.company} />
           <div className={styles.lgWho}>
             <span className={styles.lgName}>{m.company}</span>
             <span className={styles.lgSub}>{m.isRecruiter ? 'Recruiter' : 'Employer'}{m.age ? ` · posted ${m.age}` : ''}</span>

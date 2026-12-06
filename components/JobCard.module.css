@@ -216,6 +216,25 @@
   font-weight: 700;
   line-height: 1;
 }
+/* THE RECRUITER BADGE (6 Dec 2026): the letter tile underneath, the logo over
+   it once loaded. Fixed size in every state, so nothing moves. */
+.badge { position: relative; width: 40px; height: 40px; flex: none; border-radius: 10px; }
+.badge .tile { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; }
+.badgeLogo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 4px;
+  background: #FFFFFF;
+  border: 1px solid #DFE3EA;
+  border-radius: inherit;
+  object-fit: contain;
+  opacity: 0;
+}
+.badgeLoaded .badgeLogo { opacity: 1; }
+.badgeLoaded .tile { visibility: hidden; }
 .lgWho { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .lgName { font-size: 15px; font-weight: 600; line-height: 1.3; color: #0F172A; }
 .lgSub { font-size: 14px; line-height: 1.3; color: #64748b; }
@@ -331,6 +350,7 @@
 @media (min-width: 1024px) {
   .large { gap: 28px; padding: 28px 28px 28px 32px; }
   .large .tile { width: 44px; height: 44px; border-radius: 11px; font-size: 19px; }
+  .large .badge { width: 44px; height: 44px; border-radius: 11px; }
   .large .lgWho { flex: none; }
   .large .lgName { font-size: 16px; }
   .large .lgTitle { font-size: 38px; line-height: 1.1; letter-spacing: -0.03em; }
