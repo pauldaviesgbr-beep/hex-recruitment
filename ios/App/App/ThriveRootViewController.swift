@@ -173,6 +173,9 @@ class ThriveRootViewController: UIViewController, UITabBarDelegate {
         store.$hideTabBar.receive(on: DispatchQueue.main).sink { [weak self] _ in
             DispatchQueue.main.async { self?.updateBar() }
         }.store(in: &cancellables)
+        store.$darkStatusBar.receive(on: DispatchQueue.main).sink { [weak self] _ in
+            DispatchQueue.main.async { self?.setNeedsStatusBarAppearanceUpdate() }
+        }.store(in: &cancellables)
 
         // THE SIGN-IN SHEET (ThriveSignIn.swift). Native to look at; the website
         // does the signing in, on the page hidden behind the native screens.
@@ -251,7 +254,8 @@ class ThriveRootViewController: UIViewController, UITabBarDelegate {
     // Brand pass: navy above the content on every screen, so the status bar
     // is always light. Web pages inside the app sit under a navy bar too, so
     // the web page no longer decides the status bar.
-    override var preferredStatusBarStyle: UIStatusBarStyle { return .lightContent }
+    // Job cards round 3b: the one exception is the phone's white job detail.
+    override var preferredStatusBarStyle: UIStatusBarStyle { return store.darkStatusBar ? .darkContent : .lightContent }
 
     // MARK: - Native screens
 

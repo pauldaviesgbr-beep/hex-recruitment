@@ -42,6 +42,9 @@ final class ThriveStore: ObservableObject {
     /// The last job taken out of Saved, for the Undo bar (R2).
     @Published var lastUnsaved: (job: AppJob, at: Date)?
     @Published var hideTabBar = false
+    /// The phone's job detail is white (job cards round 3b), so while it is on
+    /// screen the status bar needs dark text; everywhere else stays light.
+    @Published var darkStatusBar = false
 
     // MARK: The Jobs home (design H1–H3)
     @Published var profile: AppProfile?

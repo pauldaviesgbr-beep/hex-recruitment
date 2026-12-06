@@ -416,5 +416,44 @@ check('the badge falls back to the letter tile: tile drawn underneath, onError -
 }, [true, true, true, true, true, true, true, true])
 check('ZERO-GUARD: the image pattern still finds an image where one is known to be', () => IMAGE.test(noComments(read('components/FeedCard.tsx'))), true)
 
+// ── PHASE 3, THE APP CARD (SwiftUI; filesystem only — nothing here compiles
+// Swift, which only the iOS pipeline can do) ────────────────────────────────
+const swiftHome = read('ios/App/App/ThriveHome.swift'), swiftViews = read('ios/App/App/ThriveNativeViews.swift'), swiftApi = read('ios/App/App/ThriveAPI.swift')
+const swiftNoComments = (s: string) => s.replace(/\/\/.*$/gm, '')
+const swiftBody = (src: string, name: string) => {
+  const i = src.indexOf(`struct ${name}`)
+  if (i < 0) return ''
+  const j = src.slice(i + 1).search(/\n(struct|enum|extension|func|final class|class) /)
+  return j < 0 ? src.slice(i) : src.slice(i, i + 1 + j)
+}
+const denseRow = swiftNoComments(swiftBody(swiftHome, 'DenseJobRow'))
+check('app: the compact card (DenseJobRow) never clamps its title — no lineLimit anywhere in it', () => [denseRow.length > 0, /lineLimit/.test(denseRow)], [true, false])
+check('app: the card\'s colours are the website\'s: #1E3A8A titles, #E8EEFB pay box, #FFE500 NEW', () => [
+  /deepBlue = Color\(red: 30\/255, green: 58\/255, blue: 138\/255\)/.test(swiftViews), /payBox = Color\(red: 232\/255, green: 238\/255, blue: 251\/255\)/.test(swiftViews),
+  /yellow = Color\(red: 1, green: 229\/255, blue: 0\)/.test(swiftViews), /foregroundColor\(job\.isClosed \? TC\.ink2 : TC\.deepBlue\)/.test(denseRow), /\.background\(TC\.payBox\)/.test(denseRow),
+], [true, true, true, true, true])
+check('app: the bookmark is its own 44pt button calling toggleSave, which keeps the light haptic and the offline set', () => {
+  const store = read('ios/App/App/ThriveStore.swift')
+  const toggle = store.slice(store.indexOf('func toggleSave('), store.indexOf('func syncPending('))
+  return [/BookmarkButton\(store: store, job: job, tint: TC\.deepBlue\)/.test(denseRow), /store\.toggleSave\(job\)/.test(swiftBody(swiftViews, 'BookmarkButton')), /frame\(width: 44, height: 44\)/.test(swiftBody(swiftViews, 'BookmarkButton')),
+    /UIImpactFeedbackGenerator\(style: \.light\)\.impactOccurred\(\)/.test(toggle), /saved\.insert\(SavedItem/.test(toggle), /writeCache\(\)/.test(toggle)]
+}, [true, true, true, true, true, true])
+check('app: NEW reads isNewWeek (7 days), falling back to isNew only for a job cached by build 30; build 30\'s isNew is untouched', () => [
+  /var cardIsNew: Bool \{ isNewWeek \?\? isNew \}/.test(swiftApi), /let isNew: Bool\n/.test(swiftApi), /let isNewWeek: Bool\?/.test(swiftApi),
+  /job\.cardIsNew/.test(swiftNoComments(swiftBody(swiftViews, 'CardChip'))), /job\.isNew\b/.test(swiftNoComments(swiftBody(swiftViews, 'CardChip'))),
+  /isNew: posted \? Date\.now\(\) - new Date\(posted\)\.getTime\(\) < 48 \* 3_600_000 : false/.test(read('lib/appApi.ts')),
+], [true, true, true, true, false, true])
+check('app: the new fields are optional, so a copy cached by build 30 still decodes', () => [/let serviceCharge: Bool\?/.test(swiftApi), /let card: AppCard\?/.test(swiftApi)], [true, true])
+check('app: the recruiter badge draws the letter tile first and the logo only on success — never an empty square', () => {
+  const b = swiftNoComments(swiftBody(swiftViews, 'RecruiterBadgeView'))
+  return [b.length > 0, /RoundedRectangle\(cornerRadius: radius\)\.fill\(TC\.navy\)/.test(b), /Text\(initial\)/.test(b), /if case \.success\(let image\) = phase/.test(b),
+    /scaledToFit\(\)/.test(b) && /padding\(4\)/.test(b) && /strokeBorder\(TC\.border, lineWidth: 1\)/.test(b), /lowercased\(\)\.hasPrefix\("https:\/\/"\)/.test(swiftApi)]
+}, [true, true, true, true, true, true])
+check('app: the job detail head is the large card\'s top half (JobLargeHead), white, and the old navy header is gone', () => {
+  const d = swiftNoComments(swiftBody(swiftViews, 'JobDetailScreen'))
+  return [/JobLargeHead\(store: store, job: job, pad: hSize == \.regular\)/.test(d), /light: true/.test(d), /\.background\(TC\.navy\)/.test(d), /store\.darkStatusBar = true/.test(d)]
+}, [true, true, false, true])
+check('app: the unused SwiftUI JobCard is gone (3b decision 7)', () => /struct JobCard: View/.test(swiftViews), false)
+
 console.log(`\n${ran - failed}/${ran} passed`)
 if (failed) { console.error(`${failed} FAILED`); process.exit(1) }

@@ -14,7 +14,7 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js'
 import type { NextRequest } from 'next/server'
 import { supabaseJobToJob } from '@/lib/types'
-import { jobPay, jobPayText, payThousands, formatJobLocation } from '@/lib/jobCard'
+import { jobCardModel, jobPay, jobPayText, payThousands, formatJobLocation } from '@/lib/jobCard'
 import { salaryIncludesServiceCharge } from '@/lib/salaryQualifier'
 import { resolveJobArea, regionName } from '@/lib/areas'
 import { formatMoney } from '@/lib/money'
@@ -49,7 +49,7 @@ export async function userFromRequest(req: NextRequest): Promise<{ client: Supab
 export const APP_JOB_COLUMNS =
   'id, title, company, location, area, area_region, area_county, salary_min, salary_max, salary_type, ' +
   'employment_type, posted_at, created_at, status, description, full_description, responsibilities, ' +
-  'requirements, benefits, tags, is_recruiter_posting, employer_id, category'
+  'requirements, benefits, tags, is_recruiter_posting, employer_id, category, company_logo_url'
 
 export type AppJob = {
   id: string
@@ -81,6 +81,49 @@ export type AppJob = {
   // (lib/salaryQualifier), so the app and the site cannot disagree. A NEW
   // field: the live build ignores it until the app card ships (phase 3).
   serviceCharge: boolean
+  // Job cards phase 3 (6 Dec 2026). NEW fields only: build 30, the live app,
+  // reads isNew (48 hours) and must keep seeing exactly what it sees today.
+  // isNewWeek is the round 3b rule (7 days), from the website's own isNewJob.
+  isNewWeek: boolean
+  // The website's card model, field for field (lib/jobCard jobCardModel), so
+  // the app's card and the site's card are drawn from the same values.
+  card: AppCard
+}
+
+export type AppCard = {
+  payAmount: string | null      // "£36k" — the compact card's pay box
+  payUnit: string | null        // "a year" / "an hour"
+  payFullAmount: string | null  // "£36,000" — the large card's panel
+  payNegotiable: boolean
+  payLabel: string              // "Pay, per year" / "Pay, per hour" / "Pay"
+  place: string                 // "Wiltshire"
+  contract: string | null       // "Full-time, Permanent"; null when the row says nothing
+  age: string                   // "4 days ago", as the website card says it
+  byLine: string | null         // "via Goldenkeys"
+  isRecruiter: boolean
+  initial: string               // the letter tile: "G"
+  logo: string | null           // https only (recruiterLogoUrl), never base64
+}
+
+export function appCard(row: any): AppCard {
+  // The raw employment_type, NOT the mapper's ['Full-time'] fallback: a card
+  // must never state a contract the row does not (no live row lacks one today).
+  const job = { ...supabaseJobToJob(row), employmentType: row.employment_type || [] }
+  const m = jobCardModel(job)
+  return {
+    payAmount: m.pay?.amount ?? null,
+    payUnit: m.pay?.period ?? null,
+    payFullAmount: m.payFull?.amount ?? null,
+    payNegotiable: !!m.payFull?.negotiable,
+    payLabel: m.payLabel,
+    place: m.place,
+    contract: m.contract,
+    age: m.age,
+    byLine: m.byLine,
+    isRecruiter: m.isRecruiter,
+    initial: m.initial,
+    logo: m.logo,
+  }
 }
 
 // Regions resolved from a place name are cached per server instance: the
@@ -227,6 +270,8 @@ export async function toAppJob(row: any): Promise<AppJob> {
     url: `https://thrivecareer.co.uk/job/${row.id}`,
     ...appPay(row),
     serviceCharge: hasPay && salaryIncludesServiceCharge(row),
+    isNewWeek: jobCardModel(job).isNew,
+    card: appCard(row),
     facts: (Array.isArray(row.employment_type) ? row.employment_type : [row.employment_type])
       .filter(Boolean)
       .map((t: string) => String(t).replace('-', ' ')),
