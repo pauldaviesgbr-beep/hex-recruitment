@@ -379,7 +379,41 @@ check('Recommended\'s match % is the grey "N% match" chip on the meta line, and 
     /padding-right:\s*16px/.test(noSave),
   ]
 }, [true, false, false, true, true])
-check('no image, logo or banner in any finished job surface', () => DONE.filter(f => IMAGE.test(noComments(read(f)))), [])
+// THE ONE EXCEPTION (6 Dec 2026, Paul's decision): the recruiter's logo in the
+// LARGE card's badge. It is cut out of JobCard.tsx before the class check runs,
+// and the checks below pin it to exactly that place — one <img>, inside
+// RecruiterBadge, which only LargeCard renders. The compact card stays text-only.
+const fnBody = (src: string, name: string) => {
+  const start = src.indexOf(`function ${name}(`)
+  if (start < 0) return ''
+  const next = src.slice(start + 1).search(/\n(export )?(default )?function /)
+  return next < 0 ? src.slice(start) : src.slice(start, start + 1 + next)
+}
+const cardSrc = noComments(read('components/JobCard.tsx'))
+const badgeBody = fnBody(cardSrc, 'RecruiterBadge')
+const withoutBadge = (f: string) => f === 'components/JobCard.tsx' ? cardSrc.replace(badgeBody, '') : noComments(read(f))
+check('no image, logo or banner in any finished job surface (the large card\'s badge excepted, below)', () => DONE.filter(f => IMAGE.test(withoutBadge(f))), [])
+check('the badge exception is exactly one <img>, inside RecruiterBadge, rendered only by LargeCard; the compact card has none', () => [
+  badgeBody.length > 0,
+  (cardSrc.match(/<img\b/g) || []).length, (badgeBody.match(/<img\b/g) || []).length,
+  (cardSrc.match(/<RecruiterBadge\b/g) || []).length, /<RecruiterBadge\b/.test(fnBody(cardSrc, 'LargeCard')),
+  IMAGE.test(fnBody(cardSrc, 'CompactCard')),
+], [true, 1, 1, 1, true, false])
+check('the badge never inlines base64: recruiterLogoUrl passes https only, and the large card reads it', () => [
+  jobCard.recruiterLogoUrl('https://x.supabase.co/storage/v1/object/public/job-banners/goldenkeys/logo-icon.png'),
+  jobCard.recruiterLogoUrl('data:image/png;base64,iVBORw0KGgo='), jobCard.recruiterLogoUrl('http://insecure.example/l.png'),
+  jobCard.recruiterLogoUrl(''), jobCard.recruiterLogoUrl(null),
+  jobCardModel({ ...job, companyLogo: 'data:image/png;base64,AAAA' }, NOW).logo, jobCardModel({ ...job, companyLogo: 'https://x.co/l.png' }, NOW).logo,
+], ['https://x.supabase.co/storage/v1/object/public/job-banners/goldenkeys/logo-icon.png', null, null, null, null, null, 'https://x.co/l.png'])
+check('the badge falls back to the letter tile: tile drawn underneath, onError -> failed, fixed-size square in every state', () => {
+  const css = cardCss
+  return [
+    /<span className=\{styles\.tile\} aria-hidden="true">\{initial\}<\/span>/.test(badgeBody), /onError=\{\(\) => setState\('failed'\)\}/.test(badgeBody),
+    /alt=\{company\}/.test(badgeBody), /object-fit:\s*contain/.test(rule('badgeLogo')), /padding:\s*4px/.test(rule('badgeLogo')),
+    /border:\s*1px solid #DFE3EA/i.test(rule('badgeLogo')), /width:\s*40px/.test(rule('badge')) && /height:\s*40px/.test(rule('badge')),
+    /\.large \.badge \{ width: 44px; height: 44px; border-radius: 11px; \}/.test(css),
+  ]
+}, [true, true, true, true, true, true, true, true])
 check('ZERO-GUARD: the image pattern still finds an image where one is known to be', () => IMAGE.test(noComments(read('components/FeedCard.tsx'))), true)
 
 console.log(`\n${ran - failed}/${ran} passed`)

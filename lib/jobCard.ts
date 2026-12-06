@@ -195,7 +195,9 @@ export function postedDayMonth(postedDate: string | null | undefined): string | 
 /**
  * A JOB AS THE CARD SEES IT — round 3b's ONE card, compact and large, reads
  * this model, so the two sizes cannot drift (they used to be JobRow and
- * JobCardLink, and they had). No image, no logo, anywhere a job appears.
+ * JobCardLink, and they had). No image anywhere a job appears, except the
+ * recruiter's logo in the LARGE card's badge (6 Dec 2026); compact cards stay
+ * text-only.
  *
  * Compact: title → [pay box] place · contract → [chip] age · via recruiter.
  * Large:   tile (one letter) + recruiter → title → pay panel (full figure) → facts.
@@ -221,9 +223,24 @@ export type JobCardModel = {
   isRecruiter: boolean
   /** "via Goldenkeys" for a recruiter, the bare name for a direct employer. */
   byLine: string | null
-  /** The tile's one letter. */
+  /** The tile's one letter — the badge's fallback when there is no logo. */
   initial: string
+  /** The recruiter's logo for the large card's badge (6 Dec 2026), or null. */
+  logo: string | null
   isNew: boolean
+}
+
+/**
+ * THE BADGE'S LOGO URL, OR NULL. Only an https URL is ever returned, so a
+ * base64 `data:` logo can never be inlined into a page again — the July
+ * board-performance fault, and the shape Goldenkeys' employer_profiles.logo_url
+ * still has today. The large card reads jobs.company_logo_url, which is a
+ * normal storage URL for every live advert (6 Dec 2026: Goldenkeys 96/96,
+ * Host 25/25, one URL each). Anything else falls back to the letter tile.
+ */
+export function recruiterLogoUrl(raw: string | null | undefined): string | null {
+  const v = (raw || '').trim()
+  return /^https:\/\/\S+$/i.test(v) ? v : null
 }
 
 export function jobCardModel(job: Job, now: Date = new Date()): JobCardModel {
@@ -248,6 +265,7 @@ export function jobCardModel(job: Job, now: Date = new Date()): JobCardModel {
     isRecruiter,
     byLine: company ? (isRecruiter ? `via ${shortRecruiterName(company)}` : company) : null,
     initial: companyInitial(company),
+    logo: recruiterLogoUrl(job.companyLogo),
     isNew: isNewJob(job.postedDate, now),
   }
 }
