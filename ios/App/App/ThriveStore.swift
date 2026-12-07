@@ -76,10 +76,13 @@ final class ThriveStore: ObservableObject {
 
     func refreshProfile() {
         guard let token = token() else {
-            // No usable token. Signed out: no profile. Signed in with an
-            // expired token (offline, the web page cannot refresh it): keep
-            // the phone's copy — sign-out clears it (clearForSignOut).
-            if !signedIn { profile = nil; profileLoad = .idle }
+            // No usable token: keep the phone's copy, whatever the reason.
+            // At a cold launch Home appears BEFORE the session is read from
+            // the cookies, so "no token, not signed in" is the normal first
+            // moment of a signed-in launch — wiping here is what made build
+            // 40 still flash Newest. Offline with an expired token is the
+            // same. Sign-out clears the profile (clearForSignOut), and Home
+            // shows none of it while signedIn is false.
             return
         }
         if profile == nil { profileLoad = .loading }
