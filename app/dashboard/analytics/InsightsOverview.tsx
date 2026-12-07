@@ -232,6 +232,27 @@ function BucketChart({ buckets, grouping, now, liveFrom }: {
             <text x={pl - 8} y={y(t) + 4} textAnchor="end" fontSize="12" fill="#64748b">{Number.isInteger(t) ? t : t.toFixed(1)}</text>
           </g>
         ))}
+        {liveIdx >= 0 && liveFrom && (() => {
+          // In the bucket that holds the date, at that bucket's left edge. The
+          // label lives in the band above the plot, level with the top of the
+          // dashed line, so it cannot meet a bar or a dot. It sits right of
+          // the line (it reads forward from the day the advert went live), or
+          // left when there is no room on the right. Under 480px the words
+          // shorten. Drawn BEFORE the buckets so a haloed "+n" paints over the
+          // dashed line rather than under it; nothing else draws in the band.
+          const x = pl + liveIdx * bw
+          const date = shortDate(liveFrom, now)
+          const text = W < 480 ? `Live ${date}` : `Advert live, ${date}`
+          const tw = text.length * 6.6 // generous for 12px; measured ~5.6/char
+          const right = x + 6 + tw <= W - pr
+          return (
+            <g>
+              <line x1={x} x2={x} y1={4} y2={top + ih} stroke="#0F172A" strokeDasharray="3 3" />
+              <text data-testid="insights-live-label" x={right ? x + 6 : x - 6} y={14} textAnchor={right ? 'start' : 'end'} fontSize="12" fill="#334155"
+                paintOrder="stroke" stroke="#fff" strokeWidth={4} strokeLinejoin="round">{text}</text>
+            </g>
+          )
+        })()}
         {buckets.map((b, i) => {
           const cx = pl + (i + 0.5) * bw
           const { shown, extra } = stacks[i]
@@ -247,30 +268,12 @@ function BucketChart({ buckets, grouping, now, liveFrom }: {
                 <circle key={k} cx={cx} cy={y(b.views) - (r + 4) - k * step} r={r} fill="#0F172A" stroke="#fff" strokeWidth="1.5" />
               ))}
               {extra > 0 && (
-                <text x={cx} y={plusY} textAnchor="middle" fontSize="11" fontWeight="600" fill="#0F172A">+{extra}</text>
+                <text x={cx} y={plusY} textAnchor="middle" fontSize="11" fontWeight="600" fill="#0F172A"
+                  paintOrder="stroke" stroke="#fff" strokeWidth={4} strokeLinejoin="round">+{extra}</text>
               )}
             </g>
           )
         })}
-        {liveIdx >= 0 && liveFrom && (() => {
-          // In the bucket that holds the date, at that bucket's left edge. The
-          // label lives in the band above the plot, level with the top of the
-          // dashed line, so it cannot meet a bar or a dot. It sits right of
-          // the line, or left when there is no room on the right. Under 480px
-          // the words shorten. The white halo keeps it readable over the line.
-          const x = pl + liveIdx * bw
-          const date = shortDate(liveFrom, now)
-          const text = W < 480 ? `Live ${date}` : `Advert live, ${date}`
-          const tw = text.length * 6.6 // generous for 12px; measured ~5.6/char
-          const right = x + 6 + tw <= W - pr
-          return (
-            <g>
-              <line x1={x} x2={x} y1={4} y2={top + ih} stroke="#0F172A" strokeDasharray="3 3" />
-              <text data-testid="insights-live-label" x={right ? x + 6 : x - 6} y={14} textAnchor={right ? 'start' : 'end'} fontSize="12" fill="#334155"
-                paintOrder="stroke" stroke="#fff" strokeWidth={4} strokeLinejoin="round">{text}</text>
-            </g>
-          )
-        })()}
         <text x={pl} y={H - 6} textAnchor="start" fontSize="12" fill="#64748b">{first.label}</text>
         {buckets.length > 2 && <text x={pl + (Math.floor((buckets.length - 1) / 2) + 0.5) * bw} y={H - 6} textAnchor="middle" fontSize="12" fill="#64748b">{mid.label}</text>}
         {buckets.length > 1 && <text x={W - pr} y={H - 6} textAnchor="end" fontSize="12" fill="#64748b">{last.label}</text>}
