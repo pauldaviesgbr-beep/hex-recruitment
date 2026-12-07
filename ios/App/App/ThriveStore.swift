@@ -75,11 +75,24 @@ final class ThriveStore: ObservableObject {
     }
 
     func refreshProfile() {
-        guard let token = token() else { profile = nil; profileLoad = .idle; return }
+        guard let token = token() else {
+            // No usable token: keep the phone's copy, whatever the reason.
+            // At a cold launch Home appears BEFORE the session is read from
+            // the cookies, so "no token, not signed in" is the normal first
+            // moment of a signed-in launch — wiping here is what made build
+            // 40 still flash Newest. Offline with an expired token is the
+            // same. Sign-out clears the profile (clearForSignOut), and Home
+            // shows none of it while signedIn is false.
+            return
+        }
         if profile == nil { profileLoad = .loading }
         ThriveAPI.get("/me/profile", token: token, as: AppProfile.self) { [weak self] r in
             switch r {
-            case .success(let p): self?.profile = p; self?.profileLoad = .loaded
+            case .success(let p):
+                self?.profile = p; self?.profileLoad = .loaded
+                // Kept on the phone so the next launch opens on the right
+                // Home (name, For you) instead of flashing Newest first.
+                self?.writeCache()
             case .failure: if self?.profile == nil { self?.profileLoad = .failed }
             }
         }
@@ -314,6 +327,9 @@ final class ThriveStore: ObservableObject {
         var savedUpdatedAt: Date?
         var applications: [AppApplication]
         var applicationsUpdatedAt: Date?
+        // Optional: a copy written by an older build has no profile and
+        // still loads.
+        var profile: AppProfile?
     }
 
     static var cacheDir: URL {
@@ -325,7 +341,8 @@ final class ThriveStore: ObservableObject {
     private func writeCache() {
         let c = Cache(jobs: jobs, regions: regions, jobsUpdatedAt: jobsUpdatedAt,
                       saved: saved, savedUpdatedAt: savedUpdatedAt,
-                      applications: applications, applicationsUpdatedAt: applicationsUpdatedAt)
+                      applications: applications, applicationsUpdatedAt: applicationsUpdatedAt,
+                      profile: profile)
         guard let data = try? JSONEncoder().encode(c) else { return }
         try? FileManager.default.createDirectory(at: ThriveStore.cacheDir, withIntermediateDirectories: true)
         // Private to the app, excluded from backups, protected while locked.
@@ -342,6 +359,7 @@ final class ThriveStore: ObservableObject {
         jobs = c.jobs; regions = c.regions; jobsUpdatedAt = c.jobsUpdatedAt
         saved = c.saved; savedUpdatedAt = c.savedUpdatedAt
         applications = c.applications; applicationsUpdatedAt = c.applicationsUpdatedAt
+        profile = c.profile
     }
 
     // MARK: - What the Jobs list shows
