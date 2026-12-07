@@ -156,7 +156,7 @@ function QueueCard() {
         <div className={s.q}>
           <QueueRow testid="queue-unopened" hot href="/admin/applications?filter=unopened-since-oct" icon={<MailOpen size={16} strokeWidth={1.8} />}
             title={`${q.data.unopened.count} application${q.data.unopened.count === 1 ? '' : 's'} no employer has opened`}
-            sub={<>Since 1 Oct: {q.data.unopened.byCompany.map(b => `${b.company.replace(/ Recruitment| Staffing/i, '')} ${b.n}`).join(' · ') || 'none'}.{q.data.unopened.lastOpened ? ` Last one opened ${shortDate(q.data.unopened.lastOpened)}.` : ''}</>}
+            sub={<>Since 1 Oct: {q.data.unopened.byCompany.map(b => `${b.company.replace(/ Recruitment| Staffing/i, '')} ${b.n}`).join(' · ') || 'none'}.{q.data.unopened.lastOpened ? ` Last one opened ${shortDate(q.data.unopened.lastOpened)}.` : ''} Opened means the employer loaded their applicant list.</>}
             n={q.data.unopened.count} />
           <QueueRow testid="queue-never-posted" href="#employers" icon={<Building2 size={16} strokeWidth={1.8} />}
             title="Direct employers who never posted"
@@ -194,10 +194,10 @@ function SourcesCard({ days }: { days: number }) {
               {r.data.notRecorded > 0 && <i style={{ width: `${pct(r.data.notRecorded, r.data.total)}%`, background: '#CBD5E1' }} />}
             </div>
             {r.data.sources.map((x, i) => (
-              <div className={s.sr} key={x.source}><span className={s.sw} style={{ background: SOURCE_COLOURS[i % SOURCE_COLOURS.length] }} />{x.source}<b>{x.n}</b><small>{pct(x.n, r.data.total)}%</small></div>
+              <div className={s.sr} key={x.source}><span className={s.sw} style={{ background: SOURCE_COLOURS[i % SOURCE_COLOURS.length] }} />{x.source}<b>{x.n}</b><small>of {r.data.total}</small></div>
             ))}
             {r.data.notRecorded > 0 && (
-              <div className={s.sr}><span className={s.sw} style={{ background: '#CBD5E1' }} />Not recorded<b>{r.data.notRecorded}</b><small>{pct(r.data.notRecorded, r.data.total)}%</small></div>
+              <div className={s.sr}><span className={s.sw} style={{ background: '#CBD5E1' }} />Not recorded<b>{r.data.notRecorded}</b><small>of {r.data.total}</small></div>
             )}
             <p className={c.note}>Not recorded means they arrived without a tagged link, or we couldn&rsquo;t tell where from. It isn&rsquo;t a channel.</p>
           </div>
@@ -233,7 +233,7 @@ function FunnelCard() {
               <div key={x.l} className={cx(s.fr, x.drop && f.applied - f.gotResponse > 0 && s.drop)}>
                 <span className={s.l}>{x.l}</span>
                 <span className={s.bar}><i style={{ width: `${Math.max(x.v > 0 ? 2 : 0, pct(x.v, f.signups))}%` }} /></span>
-                <span className={s.v}>{x.v}<small>{pct(x.v, f.signups)}%</small></span>
+                <span className={s.v}>{x.v}<small>of {f.signups}</small></span>
               </div>
             ))}
           </div>

@@ -56,6 +56,8 @@ const OPTIONAL_COLS = ['role', 'profile', 'applied', 'came', 'joined', 'status']
 type Col = typeof OPTIONAL_COLS[number]
 const COL_LABEL: Record<Col, string> = { role: 'Role', profile: 'Profile', applied: 'Applied', came: 'Came from', joined: 'Joined', status: 'Status' }
 
+// A non-breaking hyphen, so "sign-in" never splits across two lines on a phone.
+const NO_SIGN_IN = 'No sign‑in since signup'
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1)
 const sourceLabel = (x: string | null) => (x ? `${cap(x)} link` : null)
 
@@ -358,7 +360,7 @@ export default function UsersConsole() {
           : (
             <>
               <div className={cx(c.tw, u.tableWrap)} style={{ opacity: list.state === 'loading' ? 0.6 : 1 }}>
-                <table className={c.t} data-testid="users-table">
+                <table className={cx(c.t, u.ut)} data-testid="users-table">
                   <thead><tr>
                     <th className={u.cbCell}><input type="checkbox" className={u.cb} checked={allOnPage} onChange={togglePage} aria-label="Select everyone on this page" /></th>
                     {thSort('name', 'Person')}
@@ -374,15 +376,15 @@ export default function UsersConsole() {
                     {rows.map((p, i) => (
                       <tr key={p.id} className={cx(u.row, selected.has(p.id) && u.rowOn, hi === i && u.rowHi)} onClick={() => openPerson(p.id)} data-testid="user-row" data-user-id={p.id}>
                         <td className={u.cbCell} onClick={e => e.stopPropagation()}><input type="checkbox" className={u.cb} checked={selected.has(p.id)} onChange={() => toggle(p)} aria-label={`Select ${p.name || p.email}`} /></td>
-                        <td><div className={c.who}><span className={cx(c.av, c.avSm)}>{initials(p.name, (p.email[0] || '?').toUpperCase())}</span><div><b>{p.name || <span className={c.faint}>No name given</span>}{p.test && <span className={c.prop}>TEST</span>}</b><span>{p.email}</span></div></div></td>
-                        {cols.role && <td><div className={c.two}><b>{p.role === 'employer' ? 'Employer' : p.jobTitle || <span className={c.faint}>No job title</span>}</b><span className={!p.location ? c.faint : undefined}>{p.location || 'No location'}</span></div></td>}
+                        <td><div className={c.who}><span className={cx(c.av, c.avSm)}>{initials(p.name, (p.email[0] || '?').toUpperCase())}</span><div className={u.clipPerson} title={`${p.name || ''} ${p.email}`.trim()}><b>{p.name || <span className={c.faint}>No name given</span>}{p.test && <span className={c.prop}>TEST</span>}</b><span>{p.email}</span></div></div></td>
+                        {cols.role && <td><div className={cx(c.two, u.clipRole)} title={p.jobTitle || undefined}><b>{p.role === 'employer' ? 'Employer' : p.jobTitle || <span className={c.faint}>No job title</span>}</b><span className={!p.location ? c.faint : undefined}>{p.location || 'No location'}</span></div></td>}
                         {cols.profile && <td><div className={c.two}>{p.role === 'candidate'
                           ? <><span className={u.pbar}><i><span style={{ width: `${p.completeness}%` }} /></i><b>{p.completeness}%</b></span><span>{profileWords(p)}</span></>
                           : <span className={c.faint}>—</span>}</div></td>}
                         {cols.applied && <td className={c.n}>{p.role === 'candidate' ? p.applied : <span className={c.faint}>—</span>}</td>}
-                        {cols.came && <td><div className={c.two}><b>{p.signupMethod}</b><span className={!p.cameFrom ? c.faint : undefined}>{sourceLabel(p.cameFrom) || 'Link not recorded'}</span></div></td>}
+                        {cols.came && <td><div className={cx(c.two, u.clipCame)}><b>{p.signupMethod}</b><span className={!p.cameFrom ? c.faint : undefined}>{sourceLabel(p.cameFrom) || 'Link not recorded'}</span></div></td>}
                         {cols.joined && <td><div className={c.two}><b>{shortDate(p.joined)}</b>{p.noSignInSinceSignup
-                          ? <span className={c.amberTx}>No sign-in since signup</span>
+                          ? <span>{NO_SIGN_IN}</span>
                           : <span>Last in {dayLabel(p.lastSignIn)}</span>}</div></td>}
                         {cols.status && <td>{statusBadge(p)}</td>}
                         <td className={c.n} onClick={e => e.stopPropagation()}>
@@ -405,9 +407,10 @@ export default function UsersConsole() {
                       <b>{p.name || 'No name given'}{p.test && <span className={c.prop}>TEST</span>}</b>
                       <span className={u.l}>{p.role === 'employer' ? 'Employer' : p.jobTitle || 'No job title'} · {p.location || 'No location'}</span>
                       <span className={u.l}>
-                        {p.role === 'candidate' ? `${p.completeness}% · ${profileWords(p)} · applied ${p.applied} · ` : ''}
-                        {p.noSignInSinceSignup ? <span className={c.amberTx}>No sign-in since signup</span> : `last in ${dayLabel(p.lastSignIn)}`}
+                        {p.role === 'candidate' ? `${p.completeness}% · ${profileWords(p)} · applied ${p.applied}` : ''}
+                        {!p.noSignInSinceSignup && `${p.role === 'candidate' ? ' · ' : ''}last in ${dayLabel(p.lastSignIn)}`}
                       </span>
+                      {p.noSignInSinceSignup && <span className={u.l}>{NO_SIGN_IN}</span>}
                     </div>
                     {p.banned || p.discoverable === false ? statusBadge(p) : null}
                   </div>
