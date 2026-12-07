@@ -34,7 +34,7 @@
 // Pure: no network, no database. Runs everywhere, so it sits in verify.
 
 import {
-  buildOverview, overviewWindow, localMidnight, chartGrouping, dotStack, fitDots, dotStackHeight,
+  buildOverview, overviewWindow, localMidnight, chartGrouping, dotStack, fitDots, dotStackHeight, DOT_PLUS_H,
   type Overview, type OverviewApplication, type OverviewJob, type OverviewView, type OverviewRange, type OverviewWindow,
 } from '../lib/insightsOverview'
 import { fetchAllRows, PAGE_SIZE } from '../lib/fetchAllRows'
@@ -218,7 +218,7 @@ const boundary = {
   const cases: [number, number][] = [[3, 999], [9, 999], [6, 30], [9, 30], [4, 14], [9, 14], [2, 0]]
   const fits = cases.map(([n, room]) => ({ n, room, ...fitDots(n, room, r, step) }))
   check('dots: a stack never draws taller than its room, and nothing is lost',
-    fits.every(f => f.shown + f.extra === f.n && dotStackHeight(f.shown, f.extra, r, step) <= Math.max(f.room, 14)),
+    fits.every(f => f.shown + f.extra === f.n && dotStackHeight(f.shown, f.extra, r, step) <= Math.max(f.room, DOT_PLUS_H)),
     fits.map(f => `${f.n}@${f.room}px→${f.shown}+${f.extra}`).join(' '))
   check('dots: with room to spare, fitDots is the six-dot rule unchanged',
     [0, 1, 6, 9].every(n => { const a = fitDots(n, 999, r, step), b = dotStack(n); return a.shown === b.shown && a.extra === b.extra }))

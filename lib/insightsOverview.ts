@@ -323,7 +323,10 @@ export function dotStack(n: number): { shown: number; extra: number } {
 // Height a stack draws above its bar's top: a 4px gap, then dots of radius r
 // every `step`, then a "+n" line (DOT_PLUS_H) when some are not drawn. With
 // no dots drawn, "+n" alone sits just above the bar.
-export const DOT_PLUS_H = 14
+// DOT_PLUS_H was 14 and the drive measured the "+n" box reaching 0.3–1px into
+// the label band: its baseline is 4px above the top dot and an 11px glyph box
+// rises ~11.6px from there, so ~15.6px. 18 leaves 2px clear.
+export const DOT_PLUS_H = 18
 export function dotStackHeight(shown: number, extra: number, r: number, step: number): number {
   if (shown === 0) return extra ? DOT_PLUS_H : 0
   return 4 + 2 * r + (shown - 1) * step + (extra ? DOT_PLUS_H : 0)
