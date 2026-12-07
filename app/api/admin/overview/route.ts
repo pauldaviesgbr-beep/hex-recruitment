@@ -204,6 +204,9 @@ async function section(name: string, db: Db, url: URL) {
       ])
       const posted = await postedBySet(db, core.jobs)
       const lastIn = new Map(users.map(u => [u.id, u.last_sign_in_at || null]))
+      // "Listings imported by Thrive" is a fact about the ADVERTS, not the agency flag:
+      // Collins King are an agency who post through the form themselves.
+      const importedFor = new Set(core.jobs.filter(j => j.is_recruiter_posting && j.employer_id).map(j => j.employer_id as string))
       const stats = new Map<string, { received: number; opened: number; lags: number[] }>()
       real.forEach(a => {
         const emp = core.jobsById.get(a.job_id)?.employer_id
@@ -218,7 +221,7 @@ async function section(name: string, db: Db, url: URL) {
       })
       const rows = emps.map(e => {
         const s = stats.get(e.user_id) || { received: 0, opened: 0, lags: [] }
-        const status = e.is_recruiter ? 'imported' : notHiring.has(e.user_id) ? 'not-hiring' : posted.has(e.user_id) ? 'posted' : 'never-posted'
+        const status = notHiring.has(e.user_id) ? 'not-hiring' : posted.has(e.user_id) ? 'posted' : importedFor.has(e.user_id) ? 'imported' : 'never-posted'
         return {
           id: e.user_id,
           company: e.company_name || 'Unnamed',

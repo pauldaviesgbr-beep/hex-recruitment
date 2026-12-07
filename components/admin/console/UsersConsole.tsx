@@ -193,7 +193,7 @@ export default function UsersConsole() {
     const ids = people.filter(p => p.role === 'candidate').map(p => p.id)
     if (!ids.length) { say(`Employers have no hide switch, so nothing was changed.`); return }
     try {
-      const j = await post({ action: 'hide', ids })
+      const j = await post({ action: 'hide', userIds: ids })
       const previous: { id: string; was: boolean }[] = j.previous || []
       const changed = previous.filter(p => p.was).length
       list.retry(); setDetailTick(t => t + 1); setSelected(new Map())

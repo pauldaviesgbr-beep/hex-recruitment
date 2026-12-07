@@ -40,7 +40,8 @@ function ApplicationsInner() {
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
-  const [totalCount, setTotalCount] = useState<number | null>(0)
+  // null until read: a total shown before the read lands is an invention.
+  const [totalCount, setTotalCount] = useState<number | null>(null)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   // A NUMBER IS A CLAIM — see components/admin/AdminTable.tsx.
