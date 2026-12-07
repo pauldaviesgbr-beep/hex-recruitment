@@ -321,7 +321,7 @@ function EmployersCard() {
                 <div className={s.mrow} key={row.id}>
                   <div className={s.tx}>
                     <b>{row.company}</b>
-                    <span className={s.m}>{STATUS[row.status].label} · {row.received} applications, {row.received - row.opened} not opened · last sign-in {row.lastSignIn ? dayLabel(row.lastSignIn) : 'no record'}</span>
+                    <span className={s.m}>{STATUS[row.status].label} · {row.received} application{row.received === 1 ? '' : 's'}, {row.received - row.opened} not opened · last sign-in {row.lastSignIn ? dayLabel(row.lastSignIn) : 'no record'}</span>
                   </div>
                   <EmpMenu row={row} onChange={nh => setNotHiring(row, nh)} />
                 </div>

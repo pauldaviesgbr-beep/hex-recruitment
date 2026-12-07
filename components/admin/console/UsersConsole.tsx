@@ -304,7 +304,7 @@ export default function UsersConsole() {
 
       {counts && (
         <div className={u.views}>
-          <div className={c.seg} role="tablist" aria-label="Saved views">
+          <div className={cx(c.seg, u.segDesk)} role="tablist" aria-label="Saved views">
             {VIEWS.map(v => (
               <button key={v.key} type="button" role="tab" aria-selected={view === v.key} className={cx(c.segBtn, view === v.key && c.segOn)}
                 onClick={() => go({ view: v.key })} data-testid={`view-${v.key}`}>

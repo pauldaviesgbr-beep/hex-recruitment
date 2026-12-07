@@ -81,7 +81,8 @@ tr.row { cursor: pointer; }
 .confirm .acts2 { display: flex; gap: 8px; margin-top: 10px; }
 
 @media (max-width: 767px) {
-  .views .seg { display: none; }
+  /* .segDesk, not .seg: .seg lives in console.module.css, so a Users-module .seg matched nothing. */
+  .views .segDesk { display: none; }
   .viewMenu { display: inline-block; }
   .search { flex: 1 1 auto; }
   .tbWide { display: none !important; }
