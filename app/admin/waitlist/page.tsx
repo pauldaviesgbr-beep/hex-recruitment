@@ -5,7 +5,6 @@ import { useAdminToken } from '@/lib/admin-context'
 import AdminTable, { Column, exportToCSV } from '@/components/admin/AdminTable'
 import StatsStrip from '@/components/admin/StatsStrip'
 import AdminPageHeader from '@/components/admin/AdminPageHeader'
-import { EMPLOYER_COHORT_CAP } from '@/lib/constants/cohort'
 import styles from './page.module.css'
 
 interface WaitlistEntry {
@@ -38,8 +37,9 @@ export default function AdminWaitlistPage() {
   const [entries, setEntries] = useState<WaitlistEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
-  const [freeSpotsClaimed, setFreeSpotsClaimed] = useState<number | null>(0)
-  const [spotsRemaining, setSpotsRemaining] = useState<number | null>(EMPLOYER_COHORT_CAP)
+  // null until read: a seat count shown before the read lands is an invention.
+  const [freeSpotsClaimed, setFreeSpotsClaimed] = useState<number | null>(null)
+  const [spotsRemaining, setSpotsRemaining] = useState<number | null>(null)
   // A NUMBER IS A CLAIM — see components/admin/AdminTable.tsx. This page is
   // the one where the old code was WORST: a failed request fell through both
   // `if` arms in silence, leaving entries [], and rendered "0 results" with
@@ -64,8 +64,8 @@ export default function AdminWaitlistPage() {
       let loaded: WaitlistEntry[]
       if (data.entries && Array.isArray(data.entries)) {
         loaded = data.entries
-        setFreeSpotsClaimed(data.freeSpotsClaimed ?? 0)
-        setSpotsRemaining(data.spotsRemaining ?? EMPLOYER_COHORT_CAP)
+        setFreeSpotsClaimed(typeof data.freeSpotsClaimed === 'number' ? data.freeSpotsClaimed : null)
+        setSpotsRemaining(typeof data.spotsRemaining === 'number' ? data.spotsRemaining : null)
       } else if (Array.isArray(data)) {
         loaded = data
       } else {

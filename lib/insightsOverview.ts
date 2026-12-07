@@ -40,6 +40,15 @@ export interface OverviewApplication {
   status: string | null
 }
 
+/**
+ * WAITING = NOT OPENED. The one definition of "an application no employer has
+ * opened": viewed_at is unset and the candidate hasn't withdrawn it. Exported
+ * so the admin Overview's queue counts with this rule, not a copy of it.
+ */
+export function applicationIsWaiting(a: { viewed_at: string | null; status: string | null }): boolean {
+  return !a.viewed_at && a.status !== 'withdrawn'
+}
+
 export interface OverviewView {
   job_id: string
   viewed_at: string
@@ -184,7 +193,7 @@ export function buildOverview(
   const jobIds = new Set(input.jobs.map(j => j.id))
   const apps = input.applications.filter(a => jobIds.has(a.job_id) && inWindow(a.applied_at))
   const views = input.views.filter(v => jobIds.has(v.job_id) && inWindow(v.viewed_at))
-  const isWaiting = (a: OverviewApplication) => !a.viewed_at && a.status !== 'withdrawn'
+  const isWaiting = applicationIsWaiting
 
   const rows: OverviewRow[] = input.jobs.map(j => {
     const jobApps = apps.filter(a => a.job_id === j.id)

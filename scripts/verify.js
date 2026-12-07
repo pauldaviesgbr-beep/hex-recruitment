@@ -736,6 +736,16 @@ const ALL = [
   // and lib/fetchAllRows really pages past the server's silent 1,000-row cap
   // (control: one request returns 1,000 of 2,500). Watched failing three ways.
   { name: 'insights:prove', cmd: npm, args: ['run', 'insights:prove'] },
+  // Admin round 1 (7 Dec 2026). The Overview's rules as pure functions:
+  // erased candidates aren't a person, a withdrawal isn't a response, the
+  // queue's number IS its list's length, "posted" means a job OR a shift.
+  // No database, fast tier.
+  { name: 'adminmetrics:prove', cmd: npm, args: ['run', 'adminmetrics:prove'] },
+  // THE PREVIEW-ONLY ADMIN MUST BE GONE BEFORE ANY MERGE (Paul's condition,
+  // 7 Dec 2026). Marked slow so it runs only in the full pre-merge verify:
+  // pushes work while the branch needs the preview admin, and the run that
+  // licenses a merge is red until it is removed.
+  { name: 'nopreviewadmin:prove', cmd: process.execPath, args: [path.join(ROOT, 'scripts', 'prove-no-preview-admin.mjs')], slow: true },
   // The qualifier is EARNED per advert. Over-applying is the risk: "including
   // service charge" on a plain base is a new false statement that understates
   // the job. Carries the zero-guard, and SKIPs (2) without database access.

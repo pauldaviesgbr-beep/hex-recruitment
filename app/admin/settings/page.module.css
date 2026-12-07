@@ -279,3 +279,5 @@
     gap: 0.2rem;
   }
 }
+
+.subsLink { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid #E6E8EC; background: #fff; color: #0F172A; font-size: 13px; font-weight: 500; text-decoration: none; margin-top: 4px; }

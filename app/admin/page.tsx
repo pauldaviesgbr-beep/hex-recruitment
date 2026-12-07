@@ -1,561 +1,426 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
-import { useAdminToken } from '@/lib/admin-context'
-import {
-  LineChart, Line, BarChart, Bar,
-  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
-} from 'recharts'
-import AdminPageHeader from '@/components/admin/AdminPageHeader'
-import ActivityPanel, { type ActivityData } from '@/components/admin/ActivityPanel'
-import styles from './page.module.css'
-import { Ico } from '@/components/icons'
-
-// Every number on this page excludes the two is_test fixture accounts —
-// enforced in /api/admin/stats and /api/admin/health, not here.
+// THE ADMIN OVERVIEW (admin round 1, 7 Dec 2026).
 //
-// DELIBERATELY GONE (14 Aug 2026): the Monthly Revenue card (computed from a
-// price that is deliberately undecided), the Active Subscriptions tile and
-// pie, and the expiring-trial/past-due alerts (their states are never
-// written). Replaced by founding seats, the funnel, per-employer
-// responsiveness, and employers-alive — the numbers that say whether the
-// platform WORKS rather than how big it is.
+// Every card asks for its own section of /api/admin/overview, so one failed
+// read fails one card and says so; the others still show. A failed load is
+// never a zero. Test accounts are left out of every number by one shared
+// rule (lib/adminTestAccounts.ts).
 
-interface Stats {
-  totalUsers: number
-  totalCandidates: number
-  totalEmployers: number
-  newUsersWeek: number
-  newUsersMonth: number
-  jobs: { liveBoard: number; employerPosted: number; imported: number; importedRetired: number }
-  totalApplications: number
-  foundingSeats: { taken: number; of: number }
-  growth: {
-    candidates: { month: string; count: number }[]
-    employers: { month: string; count: number }[]
-    jobs: { month: string; count: number }[]
-  }
-  alerts?: { flaggedReviews: number }
+import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import {
+  Users, MessageSquareReply, Briefcase, Armchair, Calendar, ChevronDown, RotateCw,
+  MailOpen, Building2, Copy, Flag, MoreHorizontal, AlertTriangle,
+} from 'lucide-react'
+import { useAdminToken } from '@/lib/admin-context'
+import ActivityPanel, { type ActivityData } from '@/components/admin/ActivityPanel'
+import SignupsChart, { type WeekPoint } from '@/components/admin/console/SignupsChart'
+import { useAdminFetch, Card, CardHead, Skeleton, Failed, Empty, cx, shortDate, dayLabel, useDismiss, consoleStyles as c } from '@/components/admin/console/ui'
+import s from './overview.module.css'
+
+interface Tiles {
+  days: number
+  signups: { total: number; inWindow: number; slowing: boolean; recentAvg: number }
+  response: { got: number; of: number; waiting: number; hired: number }
+  board: { live: number; byCompany: { company: string; n: number }[]; everPostedByEmployers: number }
+  seats: { taken: number; of: number }
+}
+interface Signups {
+  weeks: WeekPoint[]
+  pace: { now: number; recentAvg: number; projected: number; neededPerWeek: number; slowing: boolean }
+  target: { count: number; by: string; proposed: boolean }
+}
+interface Queue {
+  since: string
+  unopened: { count: number; byCompany: { company: string; n: number }[]; lastOpened: string | null }
+  neverPosted: { id: string; company: string }[]
+  duplicateGroups: number
+  flagged: { reviews: number; reports: number }
+  checkedAt: string
+}
+interface Sources { days: number; total: number; sources: { source: string; n: number }[]; notRecorded: number }
+interface FunnelStage { signups: number; withCv: number; applied: number; gotResponse: number; hired: number }
+interface FunnelData { all: FunnelStage; sinceOct: FunnelStage; since: string }
+interface EmpRow {
+  id: string; company: string; kind: 'Agency' | 'Direct'
+  status: 'imported' | 'not-hiring' | 'posted' | 'never-posted'
+  lastSignIn: string | null; received: number; opened: number; medianHoursToOpen: number | null; notHiring: boolean
 }
 
-interface Health {
-  funnel: { signups: number; withProfile: number; withCv: number; applied: number; gotResponse: number; hired: number }
-  responsiveness: {
-    employerId: string; company: string; received: number
-    listOpened: number; actioned: number; medianHoursToOpen: number | null
-  }[]
-  employersAlive: {
-    company: string; approvedAt: string; lastSignIn: string | null
-    hasPosted: boolean; hasOpenedApplications: boolean
-  }[]
-}
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const hhmm = (iso: string) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+const longDate = (iso: string) => { const d = new Date(iso + 'T00:00:00Z'); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()].slice(0, 3)}` }
+const pct = (n: number, of: number) => (of > 0 ? Math.round((100 * n) / of) : 0)
+const SOURCE_COLOURS = ['#1E3A8A', '#3653A6', '#6B83C4', '#A3B3DE', '#C9D3EE']
 
-// Shape returned by /api/admin/analytics?section=sources. That endpoint is now
-// the ONLY surviving part of the retired Analytics page, and this card is its
-// only consumer — the two can no longer disagree because there is nothing left
-// to disagree with. As of 15 Aug 2026 it also excludes is_test/is_house, so
-// this card finally counts the same population as every other number here.
-interface SourceRow {
-  source: string
-  count: number
-  refs: { ref: string; count: number }[]
-  /** HOW WE KNOW, per channel. Without it a referrer inference and a tag are
-   *  the same bar, and the difference decides whether a number is worth
-   *  spending against. */
-  basis?: { tag: number; 'self-reported': number; referrer: number; unknown: number }
-  declared?: number
-}
-interface SourcesData {
-  candidates: SourceRow[]
-  employers: SourceRow[]
-}
+function KpiSkeleton() { return <Card className={cx(s.kp, s.kpSkl)} aria-busy="true"><Skeleton lines={2} /></Card> }
 
-export default function AdminOverviewPage() {
-  const token = useAdminToken()
-  const [stats, setStats] = useState<Stats | null>(null)
-  const [health, setHealth] = useState<Health | null>(null)
-  const [sources, setSources] = useState<SourcesData | null>(null)
-  const [activity, setActivity] = useState<ActivityData | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [statsError, setStatsError] = useState('')
-
-  // A CHECK THAT FAILS SAFE IS THE DANGEROUS KIND, AND THIS PAGE HAD ONE.
-  //
-  // This was `.then(r => r.json()).then(setStats)` with NO status check, so a
-  // 403 — which /api/admin/stats returns as `{error:'Unauthorized'}` — put
-  // that object into `stats`. It is truthy, so the `if (!stats)` guard below
-  // could never fire: it looked exactly like error handling and was incapable
-  // of running. Execution reached `stats.growth.candidates.map(...)`,
-  // `stats.growth` was undefined, and the whole dashboard threw.
-  //
-  // Same shape as /admin/settings, fixed 17 Aug: the optional chain guards
-  // the OBJECT and the crash is in the FIELD. This page is the first one in
-  // the estate, so it was also the loudest.
-  //
-  // The other two fetches on this page already check `r.ok` and deliberately
-  // fail quiet — a health or sources failure must not take the dashboard down
-  // with it. Only this one is load-bearing.
-  const loadStats = useCallback(async () => {
-    if (!token) return
-    setLoading(true)
-    setStatsError('')
-    try {
-      const r = await fetch('/api/admin/stats', {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      const data = await r.json()
-      if (!r.ok) throw new Error(data.error || 'Failed to load dashboard data')
-      setStats(data)
-    } catch (e: any) {
-      setStats(null)
-      setStatsError(e.message || 'Failed to load dashboard data')
-    } finally {
-      setLoading(false)
-    }
-  }, [token])
-
-  useEffect(() => { loadStats() }, [loadStats])
-
-  // The health numbers (funnel / responsiveness / alive). Fetched separately
-  // so a failure here never blocks the rest of the dashboard.
-  useEffect(() => {
-    if (!token) return
-    fetch('/api/admin/health', {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then(r => (r.ok ? r.json() : null))
-      .then(data => { if (data && !data.error) setHealth(data) })
-      .catch(() => {})
-  }, [token])
-
-  // Acquisition channels, last 30 days.
-  useEffect(() => {
-    if (!token) return
-    fetch('/api/admin/analytics?section=sources&range=30d', {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then(r => (r.ok ? r.json() : null))
-      .then(data => { if (data && !data.error) setSources(data) })
-      .catch(() => {})
-  }, [token])
-
-  // When candidates sign in, and where from. Checks r.ok and fails QUIET like
-  // health and sources above — this is a reference panel, and it must never be
-  // the reason the dashboard does not render.
-  useEffect(() => {
-    if (!token) return
-    fetch('/api/admin/activity', {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then(r => (r.ok ? r.json() : null))
-      .then(data => { if (data && !data.error) setActivity(data) })
-      .catch(() => {})
-  }, [token])
-
-  if (loading) {
-    return <div className={styles.loading}>Loading dashboard...</div>
-  }
-
-  // Reachable now. It says WHAT failed and offers a way out — "Failed to load
-  // dashboard data" with no cause and no retry was the whole of the old
-  // handling, and it never rendered once.
-  if (!stats) {
-    return (
-      <div>
-        <AdminPageHeader title="Dashboard Overview" />
-        <div className={styles.error} role="alert">
-          <p>Couldn&rsquo;t load the dashboard.</p>
-          {/* The literal character inside the JS string, not `&rsquo;` — a
-              string literal is not JSX text, so an entity there renders as
-              the entity. That is the /post-job leak, in a fallback nobody
-              would ever see until the day it mattered. */}
-          <p>{statsError || 'The stats weren’t reached.'} These aren&rsquo;t zeroes — nothing was read.</p>
-          <button type="button" className={styles.errorRetry} onClick={loadStats}>Try again</button>
-        </div>
-      </div>
-    )
-  }
-
-  const formatMonth = (m: string) => {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-    const [, month] = m.split('-')
-    return months[parseInt(month) - 1] || m
-  }
-
-  // `growth?.candidates` — the FIELD, not just the object. The status check
-  // above stops the 403 case, but a 200 with a partial body would still throw
-  // here, and that is the same crash by a quieter route.
-  const userGrowth = (stats.growth?.candidates ?? []).map((c, i) => ({
-    month: formatMonth(c.month),
-    candidates: c.count,
-    employers: stats.growth?.employers?.[i]?.count ?? 0,
-  }))
-
-  const jobGrowth = (stats.growth?.jobs ?? []).map(j => ({
-    month: formatMonth(j.month),
-    jobs: j.count,
-  }))
-
-  const fmtSignIn = (iso: string | null) => {
-    if (!iso) return 'never'
-    const d = new Date(iso)
-    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-  }
-
-  const funnelSteps = health ? [
-    { label: 'Signed up', value: health.funnel.signups },
-    { label: 'Has profile', value: health.funnel.withProfile },
-    { label: 'Has CV', value: health.funnel.withCv },
-    { label: 'Applied', value: health.funnel.applied },
-    { label: 'Got a response', value: health.funnel.gotResponse, isTheDrop: true },
-    { label: 'Hired', value: health.funnel.hired },
-  ] : []
-  const funnelMax = Math.max(...funnelSteps.map(s => s.value), 1)
-
-  const hasAlerts = stats.alerts && stats.alerts.flaggedReviews > 0
-
-  // ONE RULE, TWO RENDERINGS — the red value in the desktop table and the
-  // wash on the phone card both ask these, and nothing else decides "this row
-  // is a problem". A second condition meaning the same thing is how two
-  // surfaces start disagreeing about the same employer.
-  const isUnresponsive = (r: Health['responsiveness'][number]) => r.listOpened === 0
-  const isDormant = (e: Health['employersAlive'][number]) => !e.hasPosted && !e.hasOpenedApplications
-
+function Tiles({ t }: { t: ReturnType<typeof useAdminFetch<Tiles>> }) {
+  if (t.state === 'loading') return <div className={s.kpis}><KpiSkeleton /><KpiSkeleton /><KpiSkeleton /><KpiSkeleton /></div>
+  if (t.state === 'error') return <Card><Failed what="The four headline numbers" onRetry={t.retry} /></Card>
+  const d = t.data
+  const left = d.seats.of - d.seats.taken
+  const imported = d.board.byCompany.filter(b => /goldenkeys|host/i.test(b.company))
   return (
-    <div>
-      {/* No subtitle. "Candidates and employers, fixtures excluded" already
-          appears on the real-users tile and again in the note below it —
-          the handoff calls that tile note "already correct", so a third copy
-          in the frame would be noise, not clarity. */}
-      <AdminPageHeader title="Dashboard Overview" />
+    <div className={s.kpis} data-testid="kpi-tiles">
+      <Card className={s.kp} data-testid="tile-signups">
+        <div className={s.kl}><Users className={s.kIco} size={15} strokeWidth={1.8} />Candidates</div>
+        <div className={s.kv}><b>{d.signups.total}</b><small>{d.signups.inWindow} in the last {d.days} days</small></div>
+        <p className={s.kc}>
+          {d.signups.slowing ? <b className={c.amberTx}>Slowing. </b> : null}
+          About <b>{d.signups.recentAvg.toFixed(1)}</b> a week over the last 8 complete weeks.
+        </p>
+      </Card>
+      <Card className={s.kp} data-testid="tile-response">
+        <div className={s.kl}><MessageSquareReply className={s.kIco} size={15} strokeWidth={1.8} />Got a response</div>
+        <div className={s.kv}><b>{d.response.got} of {d.response.of}</b>{d.response.waiting > 0 && <small className={c.amberTx}>{d.response.waiting} waiting</small>}</div>
+        <p className={s.kc}>Candidates who applied and an employer opened or moved at least one application. Hired: <b>{d.response.hired}</b>.</p>
+      </Card>
+      <Card className={s.kp} data-testid="tile-board">
+        <div className={s.kl}><Briefcase className={s.kIco} size={15} strokeWidth={1.8} />Live on the board</div>
+        <div className={s.kv}><b>{d.board.live}</b><small>adverts</small></div>
+        <p className={s.kc}>
+          {imported.map(b => `${b.company.replace(/ Recruitment| Staffing/i, '')} ${b.n}`).join(' · ')}{imported.length ? '. ' : ''}
+          <b>{d.board.everPostedByEmployers}</b> ever posted by employers.
+        </p>
+      </Card>
+      <Card className={s.kp} data-testid="tile-seats">
+        <div className={s.kl}><Armchair className={s.kIco} size={15} strokeWidth={1.8} />Founding seats</div>
+        <div className={s.kv}><b data-testid="seats-taken">{d.seats.taken}</b><small>of {d.seats.of} taken</small></div>
+        <div className={s.mini} aria-hidden="true"><i style={{ width: `${pct(d.seats.taken, d.seats.of)}%` }} /></div>
+        <p className={s.kc}><b>{left}</b> left. Approved employers, test accounts left out, the same count the homepage shows.</p>
+      </Card>
+    </div>
+  )
+}
 
-      {hasAlerts && stats.alerts && (
-        <div className={styles.alertsBar}>
-          <div className={`${styles.alert} ${styles.alertInfo}`}>
-            <span className={styles.alertIcon}><Ico name="flag" size={20} /></span>
-            <span>{stats.alerts.flaggedReviews} flagged review{stats.alerts.flaggedReviews !== 1 ? 's' : ''}</span>
+function SignupsCard() {
+  const [range, setRange] = useState<'12' | '26' | 'all'>('26')
+  const r = useAdminFetch<Signups>('/api/admin/overview?section=signups')
+  const weeks = useMemo(() => {
+    if (r.state !== 'ok') return []
+    const w = r.data.weeks
+    return range === 'all' ? w : w.slice(-Number(range))
+  }, [r, range])
+  return (
+    <Card data-testid="card-signups">
+      <CardHead title="Candidate signups per week" sub="Test accounts left out. The last point is this week so far."
+        right={<div className={c.seg} role="group" aria-label="Range">
+          {(['12', '26', 'all'] as const).map(k => (
+            <button key={k} type="button" className={cx(c.segBtn, range === k && c.segOn)} aria-pressed={range === k} onClick={() => setRange(k)}>{k === 'all' ? 'All' : `${k}w`}</button>
+          ))}
+        </div>} />
+      {r.state === 'loading' && <Skeleton lines={5} height={20} />}
+      {r.state === 'error' && <Failed what="Signups" onRetry={r.retry} />}
+      {r.state === 'ok' && (
+        <>
+          <div className={s.pace}>
+            <div><span>Now</span><b>{r.data.pace.now}</b></div>
+            <div><span>On this pace by {longDate(r.data.target.by)}</span><b className={r.data.pace.projected < r.data.target.count ? s.w : undefined}>{r.data.pace.projected}</b></div>
+            <div><span>Target</span><b>{r.data.target.count}{r.data.target.proposed && <span className={c.prop}>PROPOSED</span>}</b></div>
+            <div><span>Needed</span><b>{r.data.pace.neededPerWeek} a week</b></div>
+          </div>
+          <div className={c.cb}><SignupsChart weeks={weeks} needed={r.data.pace.neededPerWeek} targetCount={r.data.target.count} /></div>
+        </>
+      )}
+    </Card>
+  )
+}
+
+function QueueRow({ href, icon, title, sub, n, hot, testid }: { href?: string; icon: React.ReactNode; title: string; sub: React.ReactNode; n: number; hot?: boolean; testid: string }) {
+  const inner = (
+    <>
+      <span className={s.qIco}>{icon}</span>
+      <span><b>{title}</b><span className={s.qs}>{sub}</span></span>
+      {n > 0 ? <span className={s.qn} data-testid={`${testid}-n`}>{n}</span> : <span className={s.qnZ} data-testid={`${testid}-n`}>None</span>}
+    </>
+  )
+  const cls = cx(s.qi, hot && n > 0 && s.hot)
+  return href && n > 0 ? <Link href={href} className={cls} data-testid={testid}>{inner}</Link> : <div className={cls} data-testid={testid}>{inner}</div>
+}
+
+function QueueCard() {
+  const q = useAdminFetch<Queue>('/api/admin/overview?section=queue')
+  return (
+    <Card className={s.queueCard} data-testid="card-queue">
+      <CardHead title="Needs you" sub={q.state === 'ok' ? `Worst first · checked ${hhmm(q.data.checkedAt)}` : 'Worst first'} />
+      {q.state === 'loading' && <Skeleton lines={4} height={18} />}
+      {q.state === 'error' && <Failed what="‘Needs you’" onRetry={q.retry} body="Nothing was read, so nothing is shown. That doesn’t mean nothing is waiting." />}
+      {q.state === 'ok' && q.data.unopened.count + q.data.neverPosted.length + q.data.duplicateGroups + q.data.flagged.reviews + q.data.flagged.reports === 0 && (
+        <Empty icon={<MailOpen size={20} strokeWidth={1.8} />} title="Nothing is waiting on you"
+          body="Every application since 1 Oct has been opened, every direct employer has posted, and nothing is flagged or held. Test accounts are left out." />
+      )}
+      {q.state === 'ok' && q.data.unopened.count + q.data.neverPosted.length + q.data.duplicateGroups + q.data.flagged.reviews + q.data.flagged.reports > 0 && (
+        <div className={s.q}>
+          <QueueRow testid="queue-unopened" hot href="/admin/applications?filter=unopened-since-oct" icon={<MailOpen size={16} strokeWidth={1.8} />}
+            title={`${q.data.unopened.count} application${q.data.unopened.count === 1 ? '' : 's'} no employer has opened`}
+            sub={<>Since 1 Oct: {q.data.unopened.byCompany.map(b => `${b.company.replace(/ Recruitment| Staffing/i, '')} ${b.n}`).join(' · ') || 'none'}.{q.data.unopened.lastOpened ? ` Last one opened ${shortDate(q.data.unopened.lastOpened)}.` : ''}</>}
+            n={q.data.unopened.count} />
+          <QueueRow testid="queue-never-posted" href="#employers" icon={<Building2 size={16} strokeWidth={1.8} />}
+            title="Direct employers who never posted"
+            sub={q.data.neverPosted.length ? q.data.neverPosted.map(e => e.company).join(', ') : 'Every direct employer has posted, or is marked not hiring.'}
+            n={q.data.neverPosted.length} />
+          <QueueRow testid="queue-duplicates" href="/admin/duplicates" icon={<Copy size={16} strokeWidth={1.8} />}
+            title="Duplicate groups waiting for a decision" sub="Test accounts left out." n={q.data.duplicateGroups} />
+          <QueueRow testid="queue-flagged" icon={<Flag size={16} strokeWidth={1.8} />}
+            title="Reviews flagged or content reported"
+            sub={`Reviews ${q.data.flagged.reviews} · reports ${q.data.flagged.reports}. Reports filed by test accounts left out.`}
+            n={q.data.flagged.reviews + q.data.flagged.reports} />
+          <div className={s.qcta}>
+            {q.data.unopened.count > 0 && <Link href="/admin/applications?filter=unopened-since-oct" className={cx(c.b, c.bP)} data-testid="see-unopened">See the {q.data.unopened.count} applications</Link>}
+            <a href="#employers" className={cx(c.b, c.bO)}>Employers</a>
           </div>
         </div>
       )}
+    </Card>
+  )
+}
 
-      {/* ── Phase 3 hierarchy: two headline numbers, then a reference strip.
-          MESS TOLERANCE per the spec: a headline tile with no value does not
-          render at all — never an em-dash in a 44px number; the delta is
-          ABSENT (not zero) when there is nothing to compare; reference cells
-          may show an em-dash.
-          ONE SOURCE, TWO RENDERINGS: the second headline is health.funnel —
-          the exact object the funnel section below renders from. No second
-          query computes this fact. */}
-      <div className={styles.headlineGrid}>
-        {typeof stats.totalUsers === 'number' && (
-          <div className={`${styles.headlineTile} ${styles.headlineTileYellow}`}>
-            <p className={styles.headlineEyebrow}>Real users</p>
-            <div className={styles.headlineValueRow}>
-              <p className={styles.headlineValue}>{stats.totalUsers.toLocaleString()}</p>
-              {typeof stats.newUsersWeek === 'number' && stats.newUsersWeek !== 0 && (
-                <span className={`${styles.headlineDelta} ${stats.newUsersWeek > 0 ? styles.headlineDeltaUp : styles.headlineDeltaDown}`}>
-                  {stats.newUsersWeek > 0 ? '+' : ''}{stats.newUsersWeek} this week
-                </span>
-              )}
+function SourcesCard({ days }: { days: number }) {
+  const r = useAdminFetch<Sources>(`/api/admin/overview?section=sources&days=${days}`)
+  return (
+    <Card data-testid="card-sources">
+      <CardHead title="Where candidates came from" sub={`Last ${days} days · test accounts left out`} />
+      {r.state === 'loading' && <Skeleton lines={4} />}
+      {r.state === 'error' && <Failed what="Sources" onRetry={r.retry} />}
+      {r.state === 'ok' && (r.data.total === 0
+        ? <Empty icon={<Users size={20} strokeWidth={1.8} />} title="No signups in this window" body={`Nobody signed up in the last ${days} days.`} />
+        : (
+          <div className={c.cb}>
+            <div className={s.stack} aria-hidden="true">
+              {r.data.sources.map((x, i) => <i key={x.source} style={{ width: `${pct(x.n, r.data.total)}%`, background: SOURCE_COLOURS[i % SOURCE_COLOURS.length] }} />)}
+              {r.data.notRecorded > 0 && <i style={{ width: `${pct(r.data.notRecorded, r.data.total)}%`, background: '#CBD5E1' }} />}
             </div>
-            <p className={styles.headlineNote}>Candidates and employers, fixtures excluded</p>
-          </div>
-        )}
-        {health && typeof health.funnel.gotResponse === 'number' && (
-          <div className={`${styles.headlineTile} ${styles.headlineTileAlert}`}>
-            <p className={styles.headlineEyebrow}>Applications that got a response</p>
-            <div className={styles.headlineValueRow}>
-              <p className={styles.headlineValue}>{health.funnel.gotResponse} of {health.funnel.applied}</p>
-              {health.funnel.applied > 0 && (
-                <span className={`${styles.headlineDelta} ${styles.headlineDeltaDown}`}>
-                  {Math.round(((health.funnel.applied - health.funnel.gotResponse) / health.funnel.applied) * 100)}% lost
-                </span>
-              )}
-            </div>
-            <p className={styles.headlineNote}>The same fact as the funnel&apos;s red row, from the same query</p>
-          </div>
-        )}
-      </div>
-
-      <div className={styles.refStrip}>
-        <div className={styles.refCell}>
-          <p className={styles.refValue}>{typeof stats.newUsersMonth === 'number' ? stats.newUsersMonth.toLocaleString() : '—'}</p>
-          <p className={styles.refLabel}>New this month</p>
-        </div>
-        <div className={styles.refCell}>
-          <p className={styles.refValue}>{typeof stats.jobs?.liveBoard === 'number' ? stats.jobs.liveBoard.toLocaleString() : '—'}</p>
-          <p className={styles.refLabel}>Live board</p>
-        </div>
-        <div className={styles.refCell}>
-          <p className={styles.refValue}>{typeof stats.jobs?.employerPosted === 'number' ? stats.jobs.employerPosted.toLocaleString() : '—'}</p>
-          <p className={styles.refLabel}>Employer-posted</p>
-        </div>
-        <div className={styles.refCell}>
-          <p className={styles.refValue}>{stats.foundingSeats ? `${stats.foundingSeats.taken} of ${stats.foundingSeats.of}` : '—'}</p>
-          <p className={styles.refLabel}>Founding seats</p>
-        </div>
-      </div>
-
-      <p style={{ margin: '0.5rem 0 1.5rem', fontSize: '0.8rem', color: '#64748b' }}>
-        {/* `jobs?.` here too — the two reference cells above already use it
-            and these two did not, which is how one line throws while the one
-            beside it renders. An em-dash, never a zero: this is a note about
-            the numbers, and it may not invent them. */}
-        Imported listings: {stats.jobs?.imported?.toLocaleString() ?? '—'} ({stats.jobs?.importedRetired?.toLocaleString() ?? '—'} retired).
-        Applications: {stats.totalApplications?.toLocaleString() ?? '—'}.
-        All user, application and posting numbers exclude the two test fixture accounts.
-      </p>
-
-      {/* ── The candidate funnel ─────────────────────────────────────────── */}
-      <div className={styles.chartCard} style={{ marginBottom: '1.5rem' }}>
-        <h3 className={styles.chartTitle}>The candidate funnel — real people only</h3>
-        {health ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-            {funnelSteps.map((s, i) => {
-              const pct = health.funnel.signups ? Math.round((s.value / health.funnel.signups) * 100) : 0
-              const prev = i > 0 ? funnelSteps[i - 1].value : s.value
-              const dropPct = prev > 0 ? Math.round(((prev - s.value) / prev) * 100) : 0
-              return (
-                <div key={s.label}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem', fontWeight: 700, color: '#1e293b', marginBottom: 3 }}>
-                    <span>{s.label}</span>
-                    <span>
-                      {s.value} · {pct}%
-                      {s.isTheDrop && dropPct > 0 && (
-                        <span style={{ color: '#dc2626', marginLeft: 8 }}>▼ {dropPct}% lost here</span>
-                      )}
-                    </span>
-                  </div>
-                  <div style={{ height: 10, background: '#f1f5f9', borderRadius: 5, overflow: 'hidden', outline: s.isTheDrop ? '2px solid #dc2626' : 'none' }}>
-                    <div style={{ width: `${(s.value / funnelMax) * 100}%`, height: '100%', background: s.isTheDrop ? '#dc2626' : '#FFE500' }} />
-                  </div>
-                </div>
-              )
-            })}
-            <p style={{ margin: '0.4rem 0 0', fontSize: '0.78rem', color: '#64748b' }}>
-              “Got a response” = the application was list-opened by the employer or its status ever changed.
-            </p>
-          </div>
-        ) : (
-          <div className={styles.emptyChart}>Loading…</div>
-        )}
-      </div>
-
-      {/* ── Employer responsiveness ──────────────────────────────────────── */}
-      <div className={styles.chartCard} style={{ marginBottom: '1.5rem' }}>
-        <h3 className={styles.chartTitle}>Employer responsiveness — worst first</h3>
-        {health ? (
-          <div>
-            <div className={styles.tableWrap}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.86rem' }}>
-                <thead>
-                  <tr style={{ textAlign: 'left', color: '#64748b', borderBottom: '1px solid #e2e8f0' }}>
-                    <th style={{ padding: '0.4rem 0.5rem' }}>Employer</th>
-                    <th style={{ padding: '0.4rem 0.5rem' }}>Received</th>
-                    <th style={{ padding: '0.4rem 0.5rem' }}>List opened*</th>
-                    <th style={{ padding: '0.4rem 0.5rem' }}>Actioned</th>
-                    <th style={{ padding: '0.4rem 0.5rem' }}>Median hrs to open</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {health.responsiveness.map(r => (
-                    <tr key={r.employerId} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                      <td style={{ padding: '0.4rem 0.5rem', fontWeight: 700, color: '#1e293b' }}>{r.company}</td>
-                      <td style={{ padding: '0.4rem 0.5rem' }}>{r.received}</td>
-                      <td style={{ padding: '0.4rem 0.5rem', color: isUnresponsive(r) ? '#dc2626' : undefined, fontWeight: isUnresponsive(r) ? 700 : undefined }}>{r.listOpened}</td>
-                      <td style={{ padding: '0.4rem 0.5rem' }}>{r.actioned}</td>
-                      <td style={{ padding: '0.4rem 0.5rem' }}>{r.medianHoursToOpen ?? '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Phone: one card per row. Each cell carries its own label, so a
-                value is never orphaned from its column header. */}
-            <div className={styles.cardStack}>
-              {health.responsiveness.map(r => (
-                <div key={r.employerId} className={`${styles.rowCard} ${isUnresponsive(r) ? styles.rowCardAlarm : ''}`}>
-                  <p className={styles.rowCardName}>{r.company}</p>
-                  <div className={styles.rowCardGrid}>
-                    <span className={styles.rowCardLabel}>Received</span>
-                    <span className={styles.rowCardValue}>{r.received}</span>
-                    <span className={styles.rowCardLabel}>List opened*</span>
-                    <span className={isUnresponsive(r) ? styles.rowCardValueAlarm : styles.rowCardValue}>{r.listOpened}</span>
-                    <span className={styles.rowCardLabel}>Actioned</span>
-                    <span className={styles.rowCardValue}>{r.actioned}</span>
-                    <span className={styles.rowCardLabel}>Median hrs to open</span>
-                    <span className={styles.rowCardValue}>{r.medianHoursToOpen ?? '—'}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <p style={{ margin: '0.5rem 0 0', fontSize: '0.78rem', color: '#64748b' }}>
-              *“List opened” means the employer loaded their applicant list — it does NOT mean this
-              application was read. Nothing currently records opening an individual application.
-            </p>
-          </div>
-        ) : (
-          <div className={styles.emptyChart}>Loading…</div>
-        )}
-      </div>
-
-      {/* ── Employers alive ──────────────────────────────────────────────── */}
-      <div className={styles.chartCard} style={{ marginBottom: '1.5rem' }}>
-        <h3 className={styles.chartTitle}>Employers alive — stalest first</h3>
-        {health ? (
-          <div>
-            <div className={styles.tableWrap}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.86rem' }}>
-                <thead>
-                  <tr style={{ textAlign: 'left', color: '#64748b', borderBottom: '1px solid #e2e8f0' }}>
-                    <th style={{ padding: '0.4rem 0.5rem' }}>Employer</th>
-                    <th style={{ padding: '0.4rem 0.5rem' }}>Last sign-in*</th>
-                    <th style={{ padding: '0.4rem 0.5rem' }}>Ever posted</th>
-                    <th style={{ padding: '0.4rem 0.5rem' }}>Ever opened applicants</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {health.employersAlive.map(e => (
-                    <tr key={e.company} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                      <td style={{ padding: '0.4rem 0.5rem', fontWeight: 700, color: '#1e293b' }}>{e.company}</td>
-                      <td style={{ padding: '0.4rem 0.5rem' }}>{fmtSignIn(e.lastSignIn)}</td>
-                      <td style={{ padding: '0.4rem 0.5rem' }}>{e.hasPosted ? 'yes' : <span style={{ color: '#dc2626' }}>no</span>}</td>
-                      <td style={{ padding: '0.4rem 0.5rem' }}>{e.hasOpenedApplications ? 'yes' : <span style={{ color: '#dc2626' }}>no</span>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className={styles.cardStack}>
-              {health.employersAlive.map(e => (
-                <div key={e.company} className={`${styles.rowCard} ${isDormant(e) ? styles.rowCardAlarm : ''}`}>
-                  <p className={styles.rowCardName}>{e.company}</p>
-                  <div className={styles.rowCardGrid}>
-                    <span className={styles.rowCardLabel}>Last sign-in*</span>
-                    <span className={styles.rowCardValue}>{fmtSignIn(e.lastSignIn)}</span>
-                    <span className={styles.rowCardLabel}>Ever posted</span>
-                    <span className={e.hasPosted ? styles.rowCardValue : styles.rowCardValueAlarm}>{e.hasPosted ? 'yes' : 'no'}</span>
-                    <span className={styles.rowCardLabel}>Ever opened applicants</span>
-                    <span className={e.hasOpenedApplications ? styles.rowCardValue : styles.rowCardValueAlarm}>{e.hasOpenedApplications ? 'yes' : 'no'}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <p style={{ margin: '0.5rem 0 0', fontSize: '0.78rem', color: '#64748b' }}>
-              *Last sign-in only — no sign-in history exists, so frequency is unknowable.
-              Automated test drives refresh the fixture accounts’ sign-ins (excluded here anyway).
-            </p>
-          </div>
-        ) : (
-          <div className={styles.emptyChart}>Loading…</div>
-        )}
-      </div>
-
-      {(() => {
-        const rows = sources?.candidates || []
-        const total = rows.reduce((s, r) => s + r.count, 0)
-        const max = Math.max(...rows.map(r => r.count), 1)
-        return (
-          <div className={styles.chartCard} style={{ marginBottom: '1.5rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '1rem', flexWrap: 'wrap' }}>
-              <h3 className={styles.chartTitle} style={{ marginBottom: 0 }}>
-                Where candidates came from (last 30 days)
-              </h3>
-              {/* The "Full breakdown" link pointed at /admin/analytics?tab=sources,
-                  which is retired — it would now 404. This card IS the breakdown:
-                  it renders the same rows from the same endpoint, and the tab it
-                  linked to showed nothing this does not. */}
-            </div>
-            <p style={{ margin: '0.25rem 0 1rem', fontSize: '0.85rem', color: '#64748b' }}>
-              {total} candidate signup{total === 1 ? '' : 's'} in range
-            </p>
-            {rows.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-                {rows.map(r => (
-                  <div key={r.source}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem', fontWeight: 700, color: '#1e293b', marginBottom: 3 }}>
-                      <span>{r.source}</span><span>{r.count}</span>
-                    </div>
-                    <div style={{ height: 8, background: '#f1f5f9', borderRadius: 5, overflow: 'hidden' }}>
-                      <div style={{ width: `${(r.count / max) * 100}%`, height: '100%', background: '#FFE500' }} />
-                    </div>
-                    {/* WHAT THE BAR IS MADE OF. A channel we were TOLD about
-                        and one we INFERRED from a referrer header are worth
-                        different amounts, and merging them is the mistake
-                        this row exists to prevent — the plan is to spend money
-                        against these numbers. 'unknown' is every row that
-                        predates the column, and it is shown rather than
-                        quietly counted as a tag. */}
-                    {r.basis && (r.basis.referrer > 0 || r.basis.unknown > 0) && (
-                      <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: 4 }}>
-                        {[
-                          r.basis.tag > 0 && `${r.basis.tag} tagged`,
-                          r.basis['self-reported'] > 0 && `${r.basis['self-reported']} self-reported`,
-                          r.basis.referrer > 0 && `${r.basis.referrer} inferred from referrer`,
-                          r.basis.unknown > 0 && `${r.basis.unknown} not recorded`,
-                        ].filter(Boolean).join(' · ')}
-                      </div>
-                    )}
-                    {r.refs.length > 0 && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem', marginTop: 5 }}>
-                        {r.refs.map(rf => (
-                          <span key={rf.ref} style={{ fontSize: '0.72rem', color: '#475569', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 999, padding: '0.1rem 0.5rem' }}>
-                            {rf.ref} · {rf.count}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className={styles.emptyChart}>
-                {sources ? 'No candidate signups in the last 30 days' : 'Loading…'}
-              </div>
+            {r.data.sources.map((x, i) => (
+              <div className={s.sr} key={x.source}><span className={s.sw} style={{ background: SOURCE_COLOURS[i % SOURCE_COLOURS.length] }} />{x.source}<b>{x.n}</b><small>{pct(x.n, r.data.total)}%</small></div>
+            ))}
+            {r.data.notRecorded > 0 && (
+              <div className={s.sr}><span className={s.sw} style={{ background: '#CBD5E1' }} />Not recorded<b>{r.data.notRecorded}</b><small>{pct(r.data.notRecorded, r.data.total)}%</small></div>
             )}
+            <p className={c.note}>Not recorded means they arrived without a tagged link, or we couldn&rsquo;t tell where from. It isn&rsquo;t a channel.</p>
           </div>
-        )
-      })()}
+        ))}
+    </Card>
+  )
+}
 
-      {/* WHEN AND WHERE, immediately after acquisition — the card above says
-          which CHANNEL brought people, this says what TIME they come back and
-          which COUNTRY they are in. Renders nothing until it has data, and its
-          fetch fails quiet, so it can never be why the dashboard is blank. */}
-      <ActivityPanel data={activity} />
-
-      <div className={styles.chartsGrid}>
-        <div className={styles.chartCard}>
-          <h3 className={styles.chartTitle}>User Signups (Last 6 Months)</h3>
-          <ResponsiveContainer width="100%" height={280}>
-            <LineChart data={userGrowth}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis dataKey="month" fontSize={12} />
-              <YAxis fontSize={12} allowDecimals={false} />
-              <Tooltip />
-              <Legend />
-              <Line type="monotone" dataKey="candidates" stroke="#FFE500" strokeWidth={2} name="Candidates" />
-              <Line type="monotone" dataKey="employers" stroke="#3b82f6" strokeWidth={2} name="Employers" />
-            </LineChart>
-          </ResponsiveContainer>
+function FunnelCard() {
+  const [which, setWhich] = useState<'all' | 'sinceOct'>('all')
+  const r = useAdminFetch<FunnelData>('/api/admin/overview?section=funnel')
+  const f = r.state === 'ok' ? r.data[which] : null
+  const rows = f ? [
+    { l: 'Signed up', v: f.signups },
+    { l: 'Added a CV', v: f.withCv },
+    { l: 'Applied', v: f.applied },
+    { l: 'Heard back', v: f.gotResponse, drop: true },
+    { l: 'Hired', v: f.hired },
+  ] : []
+  return (
+    <Card data-testid="card-funnel">
+      <CardHead title="From signup to hired" sub="People, not applications · test accounts left out"
+        right={<div className={c.seg} role="group" aria-label="Period">
+          <button type="button" className={cx(c.segBtn, which === 'all' && c.segOn)} aria-pressed={which === 'all'} onClick={() => setWhich('all')}>All time</button>
+          <button type="button" className={cx(c.segBtn, which === 'sinceOct' && c.segOn)} aria-pressed={which === 'sinceOct'} onClick={() => setWhich('sinceOct')}>Since 1 Oct</button>
+        </div>} />
+      {r.state === 'loading' && <Skeleton lines={5} height={20} />}
+      {r.state === 'error' && <Failed what="The funnel" onRetry={r.retry} />}
+      {f && (
+        <div className={c.cb}>
+          <div className={s.fn}>
+            {rows.map(x => (
+              <div key={x.l} className={cx(s.fr, x.drop && f.applied - f.gotResponse > 0 && s.drop)}>
+                <span className={s.l}>{x.l}</span>
+                <span className={s.bar}><i style={{ width: `${Math.max(x.v > 0 ? 2 : 0, pct(x.v, f.signups))}%` }} /></span>
+                <span className={s.v}>{x.v}<small>{pct(x.v, f.signups)}%</small></span>
+              </div>
+            ))}
+          </div>
+          {f.applied - f.gotResponse > 0 && (
+            <div className={s.dropnote} data-testid="funnel-dropnote"><AlertTriangle size={15} strokeWidth={1.8} />
+              {f.applied - f.gotResponse} of {f.applied} who applied never heard back. This is where Thrive loses people.
+            </div>
+          )}
+          <p className={c.note}>Heard back means an employer opened or moved at least one of their applications.</p>
         </div>
+      )}
+    </Card>
+  )
+}
 
-        <div className={styles.chartCard}>
-          <h3 className={styles.chartTitle}>Jobs Posted by Employers (Last 6 Months)</h3>
-          <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={jobGrowth}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis dataKey="month" fontSize={12} />
-              <YAxis fontSize={12} allowDecimals={false} />
-              <Tooltip />
-              <Bar dataKey="jobs" fill="#FFE500" radius={[4, 4, 0, 0]} name="Jobs" />
-            </BarChart>
-          </ResponsiveContainer>
+const STATUS: Record<EmpRow['status'], { label: string; cls: string }> = {
+  imported: { label: 'Listings imported by Thrive', cls: '' },
+  'never-posted': { label: 'Never posted', cls: 'bdgW' },
+  posted: { label: 'Posted', cls: 'bdgOk' },
+  'not-hiring': { label: 'Not hiring', cls: 'bdgNd' },
+}
+
+function EmpMenu({ row, onChange }: { row: EmpRow; onChange: (notHiring: boolean) => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useDismiss(open, () => setOpen(false))
+  if (row.kind === 'Agency') return null
+  return (
+    <div className={c.menuWrap} ref={ref}>
+      <button type="button" className={c.dots} aria-label={`More for ${row.company}`} aria-expanded={open} onClick={() => setOpen(o => !o)}><MoreHorizontal size={16} /></button>
+      {open && (
+        <div className={c.menu} role="menu">
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); onChange(!row.notHiring) }}>
+            {row.notHiring ? 'Undo "not hiring"' : 'Mark as not hiring'}
+          </button>
         </div>
+      )}
+    </div>
+  )
+}
+
+function EmployersCard() {
+  const token = useAdminToken()
+  const r = useAdminFetch<{ rows: EmpRow[] }>('/api/admin/overview?section=employers')
+  const [err, setErr] = useState<string | null>(null)
+  const setNotHiring = async (row: EmpRow, notHiring: boolean) => {
+    setErr(null)
+    const res = await fetch('/api/admin/overview', {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ employerId: row.id, notHiring }),
+    }).catch(() => null)
+    if (!res || !res.ok) { setErr(`Couldn’t change ${row.company}. Nothing was saved.`); return }
+    r.retry()
+  }
+  const hours = (h: number | null) => (h === null ? '—' : h < 24 ? `${Math.round(h)}h` : `${Math.round(h / 24)}d`)
+  return (
+    <Card id="employers" data-testid="card-employers">
+      <CardHead title="Employers" sub="Who needs a nudge first · test accounts left out" />
+      {r.state === 'loading' && <Skeleton lines={5} />}
+      {r.state === 'error' && <Failed what="Employers" onRetry={r.retry} />}
+      {err && <p className={c.note} role="alert" style={{ margin: '10px 18px 0', color: 'var(--amber)' }}>{err}</p>}
+      {r.state === 'ok' && (r.data.rows.length === 0
+        ? <Empty icon={<Building2 size={20} strokeWidth={1.8} />} title="No employers yet" body="Nobody outside the test accounts has signed up as an employer." />
+        : (
+          <>
+            <div className={cx(c.tw, s.empTable)} style={{ marginTop: 14 }}>
+              <table className={c.t}>
+                <thead><tr><th>Employer</th><th>Status</th><th>Last sign-in</th><th className={c.n}>Applications</th><th className={c.n}>Not opened</th><th className={c.n}>Median time to open</th><th aria-label="Actions" /></tr></thead>
+                <tbody>
+                  {r.data.rows.map(row => (
+                    <tr key={row.id} data-testid="employer-row">
+                      <td><div className={c.two}><b>{row.company}</b><span>{row.kind}</span></div></td>
+                      <td><span className={cx(c.bdg, STATUS[row.status].cls && (c as any)[STATUS[row.status].cls])}>{STATUS[row.status].label}</span></td>
+                      <td className={!row.lastSignIn ? c.faint : undefined}>{row.lastSignIn ? dayLabel(row.lastSignIn) : 'No record'}</td>
+                      <td className={c.n}>{row.received}</td>
+                      <td className={cx(c.n, row.received - row.opened > 0 && c.amberTx)}>{row.received - row.opened}</td>
+                      <td className={c.n}>{hours(row.medianHoursToOpen)}</td>
+                      <td className={c.n}><EmpMenu row={row} onChange={nh => setNotHiring(row, nh)} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className={s.empList} style={{ marginTop: 10 }}>
+              {r.data.rows.map(row => (
+                <div className={s.mrow} key={row.id}>
+                  <div className={s.tx}>
+                    <b>{row.company}</b>
+                    <span className={s.m}>{STATUS[row.status].label} · {row.received} applications, {row.received - row.opened} not opened · last sign-in {row.lastSignIn ? dayLabel(row.lastSignIn) : 'no record'}</span>
+                  </div>
+                  <EmpMenu row={row} onChange={nh => setNotHiring(row, nh)} />
+                </div>
+              ))}
+            </div>
+          </>
+        ))}
+    </Card>
+  )
+}
+
+function MoreAboutCandidates() {
+  const token = useAdminToken()
+  const [open, setOpen] = useState(false)
+  const [data, setData] = useState<ActivityData | null>(null)
+  const [state, setState] = useState<'idle' | 'loading' | 'ok' | 'error'>('idle')
+  const load = () => {
+    if (!token) return
+    setState('loading')
+    fetch('/api/admin/activity', { headers: { authorization: `Bearer ${token}` } })
+      .then(r => r.json().then(j => ({ ok: r.ok, j })))
+      .then(({ ok, j }) => { if (!ok || !j || j.error) setState('error'); else { setData(j); setState('ok') } })
+      .catch(() => setState('error'))
+  }
+  useEffect(() => { if (open && state === 'idle') load() }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Card>
+      <details className={s.more} onToggle={e => setOpen((e.target as HTMLDetailsElement).open)}>
+        <summary><div><b>More about candidates</b><span>When they sign in, where they are, who signed in again</span></div><ChevronDown size={18} strokeWidth={1.8} /></summary>
+        <div className={s.moreBody}>
+          {state === 'loading' && <Skeleton lines={4} />}
+          {state === 'error' && <Failed what="Candidate activity" onRetry={load} />}
+          {state === 'ok' && <ActivityPanel data={data} />}
+        </div>
+      </details>
+    </Card>
+  )
+}
+
+function Footnote({ checkedAt }: { checkedAt: string }) {
+  const r = useAdminFetch<{ imported: number; retired: number; applications: number }>('/api/admin/overview?section=footnote')
+  return (
+    <p className={c.foot} data-testid="overview-footnote">
+      Test accounts are left out of every number.{' '}
+      {r.state === 'ok' && <>Imported listings {r.data.imported} ({r.data.retired} retired) · applications {r.data.applications} · </>}
+      {r.state === 'error' && <>The listing totals didn&rsquo;t load · </>}
+      numbers checked {hhmm(checkedAt)}.
+    </p>
+  )
+}
+
+export default function AdminOverviewPage() {
+  const [days, setDays] = useState(30)
+  const [nonce, setNonce] = useState(0)
+  const [checkedAt, setCheckedAt] = useState(() => new Date().toISOString())
+  const today = new Date()
+  const refresh = () => { setNonce(n => n + 1); setCheckedAt(new Date().toISOString()) }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className={c.ph}>
+        <div>
+          <h1>Overview</h1>
+          <p>{WEEKDAYS[today.getDay()]} {today.getDate()} {MONTHS[today.getMonth()]} · test accounts left out of every number</p>
+        </div>
+        <div className={cx(c.acts, s.headActs)}>
+          <span className={s.selectWrap}>
+            <Calendar size={15} strokeWidth={1.8} />
+            <select className={s.select} value={days} onChange={e => setDays(Number(e.target.value))} aria-label="Period for the headline numbers and sources">
+              <option value={7}>Last 7 days</option>
+              <option value={30}>Last 30 days</option>
+              <option value={90}>Last 90 days</option>
+            </select>
+            <ChevronDown size={14} strokeWidth={1.8} />
+          </span>
+          <button type="button" className={cx(c.b, c.bO)} onClick={refresh}><RotateCw size={15} strokeWidth={1.8} /> Refresh</button>
+        </div>
+      </div>
+
+      {/* The key remounts every card on Refresh, so each re-reads its own section. */}
+      <div key={nonce} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <TilesCard days={days} />
+        <div className={s.g2}>
+          <SignupsCard />
+          <QueueCard />
+        </div>
+        <div className={s.g3}>
+          <SourcesCard days={days} />
+          <FunnelCard />
+        </div>
+        <EmployersCard />
+        <MoreAboutCandidates />
+        <Footnote checkedAt={checkedAt} />
       </div>
     </div>
   )
+}
+
+function TilesCard({ days }: { days: number }) {
+  const t = useAdminFetch<Tiles>(`/api/admin/overview?section=tiles&days=${days}`)
+  return <Tiles t={t} />
 }
