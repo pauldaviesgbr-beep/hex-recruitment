@@ -82,6 +82,7 @@
     "iosassets:prove": "node scripts/prove-ios-assets.mjs",
     "swiftdecl:prove": "node scripts/prove-swift-declarations.mjs",
     "ogtype:prove": "npx tsx scripts/prove-og-content-type.ts",
+    "insights:prove": "npx tsx scripts/prove-insights-overview.ts",
     "salaryqualifier:prove": "npx tsx scripts/prove-salary-qualifier.ts",
     "signedimage:prove": "node scripts/prove-signed-image-fallback.mjs",
     "icons:generate": "node scripts/generate-ios-icons.mjs",

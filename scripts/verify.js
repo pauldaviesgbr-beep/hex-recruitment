@@ -727,6 +727,12 @@ const ALL = [
   // 'image/webp' on JPEG banners, with nosniff alongside it, killed every
   // job-share preview from 20 Jun to 16 Sept 2026 and nothing went red.
   { name: 'ogtype:prove', cmd: npm, args: ['run', 'ogtype:prove'] },
+  // insights:prove — the employer Insights Overview computes every number
+  // from ONE calendar-day window, so tiles = table sums = chart = strip. Phase 1
+  // (7 Dec 2026) found the old page mixing in-range and all-time numbers.
+  // Pure, with two controls; watched failing with the row filter reduced to
+  // live adverts only: 6 named failures, exit 1, green on restore.
+  { name: 'insights:prove', cmd: npm, args: ['run', 'insights:prove'] },
   // The qualifier is EARNED per advert. Over-applying is the risk: "including
   // service charge" on a plain base is a new false statement that understates
   // the job. Carries the zero-guard, and SKIPs (2) without database access.

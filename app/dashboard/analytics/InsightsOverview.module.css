@@ -1,0 +1,439 @@
+/* Insights Overview, design round 1 (6 Dec 2026). Values from
+   design_handoff_insights_round_1/design/insights-overview.html.
+   Light theme only, no emoji, no green ticks. */
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  color: #0F172A;
+}
+
+.window {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #334155;
+}
+
+.window b {
+  font-weight: 600;
+  color: #0F172A;
+}
+
+/* ---------- buttons ---------- */
+.btn,
+.btnOutline {
+  min-height: 44px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.btn {
+  padding: 0 18px;
+  background: #0F172A;
+  color: #fff;
+  border: none;
+}
+
+.btnOutline {
+  padding: 0 16px;
+  background: #fff;
+  color: #0F172A;
+  border: none;
+  box-shadow: inset 0 0 0 1.5px #0F172A;
+}
+
+/* ---------- attention strip ---------- */
+.attn {
+  background: #FFFBE0;
+  border: 1px solid #F0E08A;
+  border-radius: 14px;
+  padding: 14px 16px 14px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.attnText {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.attnText b {
+  font-size: 17px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.attnText span {
+  font-size: 15px;
+  line-height: 1.4;
+  color: #334155;
+}
+
+/* ---------- tiles ---------- */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.tile {
+  background: #fff;
+  border: 1px solid #DFE3EA;
+  border-radius: 16px;
+  padding: 16px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tileKey {
+  border: 1.5px solid #0F172A;
+  padding: 15.5px 17.5px 17.5px;
+}
+
+.tileLabel {
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: #334155;
+}
+
+.tileValue {
+  font-size: 34px;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tileWord {
+  font-size: 24px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  padding: 5px 0 4px;
+}
+
+.tileCaption {
+  font-size: 15px;
+  line-height: 1.45;
+  color: #334155;
+}
+
+.tileLink {
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: #0F172A;
+  /* 44px target without moving the text: the padding is the tap area.
+     -8px top keeps the design's 4px gap below the caption (6px gap + 4 - 12 + ...). */
+  padding: 12px 0;
+  margin: -8px 0 -12px;
+  align-self: flex-start;
+}
+
+/* ---------- cards ---------- */
+.card {
+  background: #fff;
+  border: 1px solid #DFE3EA;
+  border-radius: 16px;
+  padding: 18px 20px 20px;
+  min-width: 0;
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px 16px;
+  margin-bottom: 12px;
+}
+
+.cardHead b {
+  font-size: 18px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.cardHead span {
+  font-size: 14px;
+  line-height: 1.4;
+  color: #64748b;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  color: #334155;
+  margin-bottom: 10px;
+}
+
+.legend i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  margin-right: 7px;
+  vertical-align: -1px;
+}
+
+.chartBox {
+  width: 100%;
+  min-height: 190px;
+}
+
+.chartBox svg {
+  display: block;
+  font-family: inherit;
+}
+
+.chartNote {
+  margin: 10px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #334155;
+}
+
+/* ---------- table (laptop) ---------- */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.table th {
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  text-transform: uppercase;
+  padding: 0 10px 10px;
+  border-bottom: 1px solid #DFE3EA;
+}
+
+.table td {
+  padding: 14px 10px;
+  border-bottom: 1px solid #EEF0F4;
+  vertical-align: middle;
+  color: #334155;
+}
+
+.table tr:last-child td {
+  border-bottom: none;
+}
+
+.table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.table td strong {
+  color: #0F172A;
+  font-weight: 700;
+}
+
+.advert b {
+  display: block;
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: #0F172A;
+}
+
+.advert span {
+  font-size: 14px;
+  line-height: 1.3;
+  color: #64748b;
+}
+
+.act {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.quiet {
+  color: #64748b;
+}
+
+.waitChip {
+  display: inline-block;
+  font-size: 13px;
+  line-height: 1;
+  font-weight: 600;
+  background: #0F172A;
+  color: #fff;
+  padding: 5px 7px;
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- stacked rows (phone) ---------- */
+.rows {
+  display: none;
+  flex-direction: column;
+}
+
+.row {
+  padding: 14px 0;
+  border-bottom: 1px solid #EEF0F4;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.row b {
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.meta {
+  font-size: 14px;
+  line-height: 1.3;
+  color: #64748b;
+}
+
+.nums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: #334155;
+}
+
+.nums strong {
+  color: #0F172A;
+  font-variant-numeric: tabular-nums;
+}
+
+.row .btn,
+.row .btnOutline {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+/* ---------- failed ---------- */
+.fail {
+  background: #fff;
+  border: 1px solid #DFE3EA;
+  border-radius: 16px;
+  padding: 36px 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 640px;
+}
+
+.failTitle {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.25;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.failText {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.55;
+  color: #334155;
+}
+
+.failActs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+/* ---------- phone ---------- */
+@media (max-width: 700px) {
+  .wrap {
+    gap: 16px;
+  }
+
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .tile {
+    padding: 14px 14px 16px;
+  }
+
+  .tileKey {
+    padding: 13.5px 13.5px 15.5px;
+  }
+
+  .tileValue {
+    font-size: 30px;
+  }
+
+  .tileWord {
+    font-size: 21px;
+  }
+
+  .attn {
+    padding: 14px;
+  }
+
+  .attnBtn {
+    width: 100%;
+  }
+
+  .card {
+    padding: 16px;
+  }
+
+  .fail {
+    padding: 28px 20px;
+  }
+
+  .table {
+    display: none;
+  }
+
+  .rows {
+    display: flex;
+  }
+}
