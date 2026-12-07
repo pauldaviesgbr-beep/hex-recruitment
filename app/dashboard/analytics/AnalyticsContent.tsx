@@ -22,6 +22,8 @@ import {
 } from 'recharts'
 import styles from './page.module.css'
 import { Ico, type IconName } from '@/components/icons'
+import InsightsOverview from './InsightsOverview'
+import { fetchAllRows } from '@/lib/fetchAllRows'
 
 /**
  * A job's pay as an annual figure, or null when the row cannot be read as one.
@@ -97,12 +99,15 @@ type AnalyticsTab = 'overview' | 'traffic' | 'applications' | 'jobs' | 'market'
 // The icons were emoji written as \u{...} escapes, which is why a text search
 // for emoji found none of them. IconName rather than string, so a typo here is
 // a compile error instead of a blank tab.
+// Design round 1 (6 Dec 2026): the tabs carry no icons, and the labels
+// say "and" rather than an ampersand. The icon names stay so the type still
+// guards them if the icons ever come back.
 const TABS: { key: AnalyticsTab; label: string; icon: IconName }[] = [
   { key: 'overview', label: 'Overview', icon: 'bar-chart-3' },
-  { key: 'traffic', label: 'Traffic & Sources', icon: 'globe' },
+  { key: 'traffic', label: 'Traffic and sources', icon: 'globe' },
   { key: 'applications', label: 'Applications', icon: 'file-text' },
   { key: 'jobs', label: 'Jobs', icon: 'briefcase' },
-  { key: 'market', label: 'Market & Candidates', icon: 'users' },
+  { key: 'market', label: 'Market and candidates', icon: 'users' },
 ]
 
 export default function AnalyticsContent() {
@@ -120,6 +125,11 @@ export default function AnalyticsContent() {
   }, [router])
 
   const [loading, setLoading] = useState(true)
+  // The Overview's own numbers (jobs, applications, views) did not load.
+  // Without this the page drew zeros, which say "nobody looked" when the
+  // truth is "we could not read it". Try again bumps reloadKey.
+  const [loadError, setLoadError] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
   const [companyName, setCompanyName] = useState('')
   const [mounted, setMounted] = useState(false)
   const [subscriptionTier, setSubscriptionTier] = useState<string | null>(null)
@@ -233,12 +243,20 @@ export default function AnalyticsContent() {
         setSubscriptionTier(null)
       }
 
+      setLoadError(false)
+
       // Step 1: Fetch employer's jobs
-      const { data: jobsData } = await supabase
+      const { data: jobsData, error: jobsError } = await supabase
         .from('jobs')
         .select('*')
         .eq('employer_id', employerId)
         .order('posted_at', { ascending: false })
+
+      if (jobsError) {
+        setLoadError(true)
+        setLoading(false)
+        return
+      }
 
       const fetchedJobs = jobsData || []
       setJobs(fetchedJobs)
@@ -248,11 +266,15 @@ export default function AnalyticsContent() {
       if (jobIds.length > 0) {
         // Step 2: Fetch related data in parallel
         const [appsResult, interviewsResult, offersResult] = await Promise.all([
-          supabase
+          // Paged: the server returns at most 1,000 rows per request and says
+          // nothing when it stops. id is the tiebreaker that keeps pages stable.
+          fetchAllRows<any>((from, to) => supabase
             .from('job_applications')
             .select('id, job_id, candidate_id, status, applied_at, viewed_at, shortlisted_at, status_updated_at, created_at')
             .in('job_id', jobIds)
-            .order('applied_at', { ascending: false }),
+            .order('applied_at', { ascending: false })
+            .order('id', { ascending: true })
+            .range(from, to)),
           supabase
             .from('interviews')
             .select('id, application_id, job_id, candidate_id, interview_date, status, created_at')
@@ -265,24 +287,29 @@ export default function AnalyticsContent() {
             .order('created_at', { ascending: false }),
         ])
 
+        if (appsResult.error) setLoadError(true)
         setApplications(appsResult.data || [])
         setInterviews(interviewsResult.data || [])
         setOffers(offersResult.data || [])
 
-        // Step 3: Fetch job views (with fallback for missing columns)
-        const { data: viewsData, error: viewsError } = await supabase
+        // Step 3: Fetch job views (with fallback for missing columns).
+        // PAGED. One request stopped at the server's 1,000-row cap without an
+        // error, so an employer with more views (Goldenkeys: 1,572) saw 1,000
+        // on every range long enough to hold them — on the Overview AND on
+        // Traffic and sources. Fixed 7 Dec 2026 on Paul's go.
+        const pageViews = (cols: string) => fetchAllRows<any>((from, to) => supabase
           .from('job_views')
-          .select('id, job_id, viewer_id, viewed_at, source, device_type')
+          .select(cols)
           .in('job_id', jobIds)
           .order('viewed_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to))
+        const { data: viewsData, error: viewsError } = await pageViews('id, job_id, viewer_id, viewed_at, source, device_type')
 
         if (viewsError) {
           // Fallback: fetch only base columns
-          const { data: baseViewsData } = await supabase
-            .from('job_views')
-            .select('id, job_id, viewer_id, viewed_at')
-            .in('job_id', jobIds)
-            .order('viewed_at', { ascending: false })
+          const { data: baseViewsData, error: baseViewsError } = await pageViews('id, job_id, viewer_id, viewed_at')
+          if (baseViewsError) setLoadError(true)
           setJobViews(baseViewsData || [])
         } else {
           setJobViews(viewsData || [])
@@ -359,8 +386,13 @@ export default function AnalyticsContent() {
       setLoading(false)
     }
 
-    loadData()
-  }, [router])
+    loadData().catch(() => {
+      // A throw (not a returned error) would otherwise leave the skeleton up
+      // for ever. The catch binds nothing: no error text reaches a log.
+      setLoadError(true)
+      setLoading(false)
+    })
+  }, [router, reloadKey])
 
   // Date threshold helper
   const getDateThreshold = (range: DateRange): Date => {
@@ -1806,127 +1838,6 @@ export default function AnalyticsContent() {
     )
   }, [])
 
-  // Activity feed
-  const activityFeed = useMemo(() => {
-    const activities: { type: string; title: string; description: string; time: string; color: string }[] = []
-
-    applications.slice(0, 15).forEach((app: any) => {
-      const job = jobs.find((j: any) => j.id === app.job_id)
-      activities.push({
-        type: 'application',
-        title: 'New Application',
-        description: `Application received for ${job?.title || 'a position'}`,
-        time: app.applied_at,
-        color: '#3b82f6',
-      })
-    })
-
-    interviews.slice(0, 10).forEach((interview: any) => {
-      const job = jobs.find((j: any) => j.id === interview.job_id)
-      activities.push({
-        type: 'interview',
-        title: interview.status === 'completed' ? 'Interview Completed' : 'Interview Scheduled',
-        description: `${job?.title || 'a position'}`,
-        time: interview.created_at,
-        color: interview.status === 'completed' ? '#16a34a' : '#f59e0b',
-      })
-    })
-
-    offers.slice(0, 10).forEach((offer: any) => {
-      const job = jobs.find((j: any) => j.id === offer.job_id)
-      const statusLabel = offer.status === 'accepted' ? 'Offer Accepted'
-        : offer.status === 'declined' ? 'Offer Declined'
-        : 'Offer Sent'
-      activities.push({
-        type: 'offer',
-        title: statusLabel,
-        description: `${job?.title || 'a position'}`,
-        time: offer.created_at,
-        color: offer.status === 'accepted' ? '#059669' : offer.status === 'declined' ? '#dc2626' : '#8b5cf6',
-      })
-    })
-
-    return activities
-      .sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime())
-      .slice(0, 15)
-  }, [applications, interviews, offers, jobs])
-
-  // KPI Sparkline data — buckets filtered data into 7 time segments
-  const sparklineData = useMemo(() => {
-    if (filteredViews.length === 0 && filteredApps.length === 0) return null
-    const threshold = getDateThreshold(dateRange)
-    const now = dateRange === 'custom' && customEndDate ? new Date(customEndDate + 'T23:59:59') : new Date()
-    const range = now.getTime() - threshold.getTime()
-    const bucketSize = range / 7
-
-    const buckets = Array.from({ length: 7 }, (_, i) => {
-      const start = threshold.getTime() + i * bucketSize
-      const end = start + bucketSize
-      const views = filteredViews.filter(v => { const t = new Date(v.viewed_at).getTime(); return t >= start && t < end }).length
-      const apps = filteredApps.filter(a => { const t = new Date(a.applied_at).getTime(); return t >= start && t < end }).length
-      const hires = filteredApps.filter(a => ['hired', 'retained', 'left'].includes(a.status) && (() => { const t = new Date(a.applied_at).getTime(); return t >= start && t < end })()).length
-      const conv = views > 0 ? (apps / views) * 100 : 0
-      return { views, apps, hires, conv }
-    })
-    return buckets
-  }, [filteredViews, filteredApps, dateRange, customStartDate, customEndDate])
-
-  // AI Insights Summary — generates plain-English bullet points
-  const aiInsightsSummary = useMemo(() => {
-    const insights: string[] = []
-
-    // Application trend
-    if (metrics.changes && metrics.changes.applications !== 0) {
-      const dir = metrics.changes.applications > 0 ? 'up' : 'down'
-      const pct = Math.abs(metrics.changes.applications).toFixed(0)
-      insights.push(
-        dir === 'up'
-          ? `Applications are up ${pct}% compared to the previous period. Keep your listings fresh to maintain momentum.`
-          : `Applications are down ${pct}% compared to the previous period. Consider refreshing job descriptions or adjusting salary ranges.`
-      )
-    }
-
-    // Conversion rate vs benchmark
-    const convRate = parseFloat(metrics.conversionRate)
-    if (convRate > 0) {
-      if (convRate >= 10) {
-        insights.push(`Your conversion rate of ${metrics.conversionRate}% is excellent — well above the typical 5-8% range.`)
-      } else if (convRate >= 5) {
-        insights.push(`Your conversion rate of ${metrics.conversionRate}% is healthy and in line with industry averages.`)
-      } else {
-        insights.push(`Your conversion rate is ${metrics.conversionRate}%. Improving job descriptions and salary transparency could help.`)
-      }
-    }
-
-    // Top performing job
-    if (jobPerformanceData.length > 0) {
-      const topJob = [...jobPerformanceData].sort((a, b) => b.applicationCount - a.applicationCount)[0]
-      if (topJob && topJob.applicationCount > 0) {
-        insights.push(`"${topJob.title}" is your top performer with ${topJob.applicationCount} application${topJob.applicationCount !== 1 ? 's' : ''}.`)
-      }
-    }
-
-    // Time to hire
-    if (metrics.avgTimeToHireMs !== null) {
-      const days = metrics.avgTimeToHireMs / 86400000
-      if (days < 14) {
-        insights.push(`Average time to hire is ${formatTimeToHire(metrics.avgTimeToHireMs)} — faster than the industry average of 23 days.`)
-      } else if (days < 30) {
-        insights.push(`Average time to hire is ${formatTimeToHire(metrics.avgTimeToHireMs)}. Streamlining your interview process could speed this up.`)
-      } else {
-        insights.push(`Average time to hire is ${formatTimeToHire(metrics.avgTimeToHireMs)}. Consider reducing interview rounds to fill roles faster.`)
-      }
-    }
-
-    // Top source
-    if (sourceData.length > 0) {
-      const topSource = sourceData[0]
-      insights.push(`${topSource.name} is your top traffic source with ${topSource.value} view${topSource.value !== 1 ? 's' : ''}.`)
-    }
-
-    return insights.length > 0 ? insights : null
-  }, [metrics, jobPerformanceData, sourceData])
-
   // Conversion Rate Over Time chart data
   const conversionRateOverTimeData = useMemo(() => {
     if (filteredViews.length === 0 && filteredApps.length === 0) return []
@@ -2677,17 +2588,6 @@ export default function AnalyticsContent() {
 
   const maxFunnelValue = Math.max(...funnelData.map(d => d.value), 1)
 
-  const renderChange = (value: number | undefined) => {
-    if (value === undefined || value === 0) return null
-    const isPositive = value > 0
-    return (
-      <div className={`${styles.cardChange} ${isPositive ? styles.cardChangePositive : styles.cardChangeNegative}`}>
-        <span>{isPositive ? '\u2191' : '\u2193'}</span>
-        <span>{Math.abs(value).toFixed(1)}%</span>
-      </div>
-    )
-  }
-
   // TODO: Re-enable subscription checks when Stripe payments are integrated
   // const isProfessional = subscriptionTier === 'professional'
   const isProfessional = true // TEMP: bypass paywall for testing
@@ -2744,7 +2644,7 @@ export default function AnalyticsContent() {
         <div className={styles.pageHeader}>
           <div>
             <h1 className={styles.title}>Insights</h1>
-            <p className={styles.subtitle}>How your job ads are performing</p>
+            <p className={styles.subtitle}>How your job ads are doing</p>
           </div>
           <div className={styles.headerControls}>
             <div className={styles.dateFilter}>
@@ -2754,7 +2654,7 @@ export default function AnalyticsContent() {
                   className={`${styles.dateFilterBtn} ${dateRange === range ? styles.dateFilterBtnActive : ''}`}
                   onClick={() => { setDateRange(range); setShowCustomPicker(false) }}
                 >
-                  {range === '7d' ? '7 Days' : range === '30d' ? '30 Days' : range === '90d' ? '90 Days' : range === '12m' ? '12 Months' : 'All Time'}
+                  {range === '7d' ? '7 days' : range === '30d' ? '30 days' : range === '90d' ? '90 days' : range === '12m' ? '12 months' : 'All time'}
                 </button>
               ))}
               <button
@@ -2864,206 +2764,22 @@ export default function AnalyticsContent() {
               className={`${styles.tab} ${activeTab === tab.key ? styles.tabActive : ''}`}
               onClick={() => setActiveTab(tab.key)}
             >
-              <span className={styles.tabIcon}><Ico name={tab.icon} size={16} /></span>
               {tab.label}
             </button>
           ))}
         </div>
 
         {activeTab === 'overview' && (
-          <>
-        {/* Overview Cards */}
-        <div className={styles.overviewGrid}>
-          <div className={styles.overviewCard}>
-            <div className={styles.cardIcon}>
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
-                <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
-              </svg>
-            </div>
-            <div className={styles.cardValue}>{metrics.activeJobs}</div>
-            <div className={styles.cardLabel}>Active Jobs</div>
-          </div>
-          <div className={styles.overviewCard}>
-            <div className={styles.cardIcon}>
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                <circle cx="12" cy="12" r="3" />
-              </svg>
-            </div>
-            <div className={styles.cardValue}>{metrics.totalViews.toLocaleString()}</div>
-            <div className={styles.cardLabel}>Total Views</div>
-            {renderChange(metrics.changes?.views)}
-            {mounted && sparklineData && (
-              <div className={styles.sparklineWrap}>
-                <ResponsiveContainer width="100%" height={32}>
-                  <AreaChart data={sparklineData}>
-                    <defs>
-                      <linearGradient id="sparkViews" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#64748b" stopOpacity={0.3} />
-                        <stop offset="100%" stopColor="#64748b" stopOpacity={0.05} />
-                      </linearGradient>
-                    </defs>
-                    <Area type="monotone" dataKey="views" stroke="#64748b" strokeWidth={1.5} fill="url(#sparkViews)" isAnimationActive={true} animationDuration={600} />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
-          <div className={styles.overviewCard}>
-            <div className={styles.cardIcon}>
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
-              </svg>
-            </div>
-            <div className={styles.cardValue}>{metrics.totalApplications}</div>
-            <div className={styles.cardLabel}>Applications</div>
-            {renderChange(metrics.changes?.applications)}
-            {mounted && sparklineData && (
-              <div className={styles.sparklineWrap}>
-                <ResponsiveContainer width="100%" height={32}>
-                  <AreaChart data={sparklineData}>
-                    <defs>
-                      <linearGradient id="sparkApps" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#8b5cf6" stopOpacity={0.3} />
-                        <stop offset="100%" stopColor="#8b5cf6" stopOpacity={0.05} />
-                      </linearGradient>
-                    </defs>
-                    <Area type="monotone" dataKey="apps" stroke="#8b5cf6" strokeWidth={1.5} fill="url(#sparkApps)" isAnimationActive={true} animationDuration={600} />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
-          <div className={styles.overviewCard}>
-            <div className={styles.cardIcon}>
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                <polyline points="22 4 12 14.01 9 11.01" />
-              </svg>
-            </div>
-            <div className={styles.cardValue}>{metrics.hires}</div>
-            <div className={styles.cardLabel}>Hires</div>
-            {renderChange(metrics.changes?.hires)}
-            {mounted && sparklineData && (
-              <div className={styles.sparklineWrap}>
-                <ResponsiveContainer width="100%" height={32}>
-                  <AreaChart data={sparklineData}>
-                    <defs>
-                      <linearGradient id="sparkHires" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#16a34a" stopOpacity={0.3} />
-                        <stop offset="100%" stopColor="#16a34a" stopOpacity={0.05} />
-                      </linearGradient>
-                    </defs>
-                    <Area type="monotone" dataKey="hires" stroke="#16a34a" strokeWidth={1.5} fill="url(#sparkHires)" isAnimationActive={true} animationDuration={600} />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
-          <div className={styles.overviewCard}>
-            <div className={styles.cardIcon}>
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#FFE500" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
-                <polyline points="17 6 23 6 23 12" />
-              </svg>
-            </div>
-            <div className={styles.cardValue}>{metrics.conversionRate}<span style={{ fontSize: '0.9rem', fontWeight: 500, color: '#64748b' }}>%</span></div>
-            <div className={styles.cardLabel}>Conversion Rate</div>
-            {renderChange(metrics.changes?.conversion)}
-            {mounted && sparklineData && (
-              <div className={styles.sparklineWrap}>
-                <ResponsiveContainer width="100%" height={32}>
-                  <AreaChart data={sparklineData}>
-                    <defs>
-                      <linearGradient id="sparkConv" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#FFE500" stopOpacity={0.3} />
-                        <stop offset="100%" stopColor="#FFE500" stopOpacity={0.05} />
-                      </linearGradient>
-                    </defs>
-                    <Area type="monotone" dataKey="conv" stroke="#FFE500" strokeWidth={1.5} fill="url(#sparkConv)" isAnimationActive={true} animationDuration={600} />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
-          <div className={styles.overviewCard}>
-            <div className={styles.cardIcon}>
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-              </svg>
-            </div>
-            <div className={styles.cardValue}>{formatTimeToHire(metrics.avgTimeToHireMs)}</div>
-            <div className={styles.cardLabel}>Avg Time to Hire</div>
-          </div>
-          <div className={styles.overviewCard}>
-            <div className={styles.cardIcon}>
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                <circle cx="9" cy="7" r="4" />
-                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-              </svg>
-            </div>
-            <div className={styles.cardValue}>
-              {retentionData?.retentionRate !== null && retentionData?.retentionRate !== undefined ? `${retentionData.retentionRate}%` : '–'}
-            </div>
-            <div className={styles.cardLabel}>Retention Rate</div>
-            {retentionData && retentionData.totalHired > 0 && (
-              <div className={styles.cardSub}>{retentionData.totalRetained} of {retentionData.totalHired} retained</div>
-            )}
-          </div>
-          <div className={styles.overviewCard}>
-            <div className={styles.cardIcon}>
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                <polyline points="22 4 12 14.01 9 11.01" />
-              </svg>
-            </div>
-            <div className={styles.cardValue}>
-              {metrics.offerAcceptanceRate !== null ? `${metrics.offerAcceptanceRate}%` : '–'}
-            </div>
-            <div className={styles.cardLabel}>Offer Acceptance</div>
-            {metrics.totalOffers > 0 && (
-              <div className={styles.cardSub}>{metrics.acceptedOffers} of {metrics.totalOffers} accepted</div>
-            )}
-          </div>
-          <div className={styles.overviewCard}>
-            <div className={styles.cardIcon}>
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 11l3 3L22 4" />
-                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-              </svg>
-            </div>
-            <div className={styles.cardValue}>
-              {metrics.applyCompletionRate !== null ? `${Math.min(metrics.applyCompletionRate, 100)}%` : '–'}
-            </div>
-            <div className={styles.cardLabel}>Apply Completion</div>
-            {metrics.totalStarts > 0 && (
-              <div className={styles.cardSub}>{metrics.totalCompleted} of {metrics.totalStarts} started</div>
-            )}
-          </div>
-        </div>
-
-        {/* AI Insights Summary */}
-        {aiInsightsSummary && (
-          <div className={styles.aiInsightsCard}>
-            <div className={styles.aiInsightsHeader}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFE500" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-              </svg>
-              <span>AI Insights</span>
-            </div>
-            <ul className={styles.aiInsightsList}>
-              {aiInsightsSummary.map((insight, i) => (
-                <li key={i} className={styles.aiInsightsItem}>{insight}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-          </>
+          <InsightsOverview
+            jobs={jobs}
+            applications={applications}
+            views={jobViews}
+            range={dateRange}
+            customStart={customStartDate}
+            customEnd={customEndDate}
+            failed={loadError}
+            onRetry={() => { setLoading(true); setReloadKey(k => k + 1) }}
+          />
         )}
 
           {/* WHEN CANDIDATES ARE LOOKING — first in the Traffic tab, because
@@ -4581,30 +4297,6 @@ export default function AnalyticsContent() {
         </div>
         )}
 
-        {/* Recent Activity */}
-        {activeTab === 'overview' && (
-        <div className={`${styles.sectionCard}`} style={{ marginBottom: '1.5rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
-            <h2 className={styles.sectionTitle} style={{ margin: 0 }}>Recent Activity</h2>
-          </div>
-              {activityFeed.length > 0 ? (
-                <div className={styles.activityList}>
-                  {activityFeed.map((activity, i) => (
-                    <div key={i} className={styles.activityItem}>
-                      <div className={styles.activityDot} style={{ background: activity.color }} />
-                      <div className={styles.activityContent}>
-                        <div className={styles.activityTitle}>{activity.title}</div>
-                        <div className={styles.activityDesc}>{activity.description}</div>
-                        <div className={styles.activityTime}>{formatRelativeTime(activity.time)}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className={styles.chartEmpty}>No recent activity</div>
-              )}
-        </div>
-        )}
       </div>
     </main>
   )
@@ -4631,23 +4323,6 @@ function formatTimeToHire(ms: number | null): string {
   }
   const d = Math.round(totalDays)
   return `${d} days`
-}
-
-// Helper: format relative time
-function formatRelativeTime(isoDate: string): string {
-  const now = new Date()
-  const date = new Date(isoDate)
-  const diffMs = now.getTime() - date.getTime()
-  const diffMinutes = Math.floor(diffMs / 60000)
-  const diffHours = Math.floor(diffMs / 3600000)
-  const diffDays = Math.floor(diffMs / 86400000)
-
-  if (diffMinutes < 1) return 'Just now'
-  if (diffMinutes < 60) return `${diffMinutes} min ago`
-  if (diffHours < 24) return `${diffHours} hr ago`
-  if (diffDays === 1) return 'Yesterday'
-  if (diffDays < 7) return `${diffDays} days ago`
-  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }
 
 // Helper: format chart date labels
