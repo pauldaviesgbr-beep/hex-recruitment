@@ -136,3 +136,6 @@
   .ch { padding: 14px 14px 0; }
   .cb { padding: 14px; }
 }
+
+/* .who span / .two span (0,1,1) would make the TEST pill a full-width block. */
+.who .prop, .two .prop { display: inline-block; width: auto; font-size: 10px; line-height: 1; color: var(--mute); margin-top: 0; vertical-align: 2px; }
