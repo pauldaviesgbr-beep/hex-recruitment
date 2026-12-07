@@ -234,12 +234,22 @@ function DayChart({ days, now, liveFrom }: { days: OverviewDay[]; now: Date; liv
             </g>
           )
         })}
-        {liveIdx >= 0 && (
-          <g>
-            <line x1={pl + liveIdx * bw} x2={pl + liveIdx * bw} y1={pt} y2={pt + ih} stroke="#0F172A" strokeDasharray="3 3" />
-            <text x={pl + liveIdx * bw - 6} y={pt + 12} textAnchor="end" fontSize="12" fill="#334155">Advert live, {shortDate(days[liveIdx].date, now)}</text>
-          </g>
-        )}
+        {liveIdx >= 0 && (() => {
+          // The label sits left of the line unless that would run it into
+          // the y-axis (an advert that went live near the start of the
+          // window). Then it goes right. Width is estimated at 12px type;
+          // the drive found "Advert live, 3 Aug" clipped to "e, 3 Aug" over
+          // the top tick before this.
+          const x = pl + liveIdx * bw
+          const text = `Advert live, ${shortDate(days[liveIdx].date, now)}`
+          const left = x - 6 - text.length * 6.6 >= pl
+          return (
+            <g>
+              <line x1={x} x2={x} y1={pt} y2={pt + ih} stroke="#0F172A" strokeDasharray="3 3" />
+              <text x={left ? x - 6 : x + 6} y={pt + 12} textAnchor={left ? 'end' : 'start'} fontSize="12" fill="#334155">{text}</text>
+            </g>
+          )
+        })()}
         <text x={pl} y={H - 6} textAnchor="start" fontSize="12" fill="#64748b">{shortDate(first.date, now)}</text>
         {days.length > 2 && <text x={pl + iw * ((Math.floor((days.length - 1) / 2) + 0.5) / n)} y={H - 6} textAnchor="middle" fontSize="12" fill="#64748b">{shortDate(mid.date, now)}</text>}
         {days.length > 1 && <text x={W - pr} y={H - 6} textAnchor="end" fontSize="12" fill="#64748b">{shortDate(last.date, now)}</text>}
