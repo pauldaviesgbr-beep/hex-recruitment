@@ -12,12 +12,15 @@
 }
 
 /* Page Header */
+/* Wraps (design round 1: gap 14px 24px). Without the wrap the 40px pills
+   and Export overran the right edge at iPad width (820): measured right=903. */
 .pageHeader {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   margin-bottom: 2rem;
-  gap: 1rem;
+  gap: 14px 24px;
 }
 
 /* Header values from Insights design round 1 (6 Dec 2026). */
@@ -40,9 +43,10 @@
 /* Header Controls */
 .headerControls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  flex-shrink: 0;
+  gap: 8px;
+  min-width: 0;
   position: relative;
 }
 
