@@ -8,7 +8,7 @@ import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Ico } from '@/components/icons'
 import {
-  buildOverview, overviewWindow, countWord, shortDate, rangeLabel, windowDates, plural, bucketKey, dotStack,
+  buildOverview, overviewWindow, countWord, shortDate, rangeLabel, windowDates, plural, bucketKey, dotStack, dotStackHeight, fitDots,
   type OverviewRange, type OverviewJob, type OverviewApplication, type OverviewView, type Overview,
   type OverviewBucket, type ChartGrouping,
 } from '@/lib/insightsOverview'
@@ -195,7 +195,10 @@ function BucketChart({ buckets, grouping, now, liveFrom }: {
     return () => ro.disconnect()
   }, [])
 
-  const pl = 34, pr = 8, pt = 34, pb = 26, ih = 130
+  // BAND is the strip above the plot that only the "Advert live" label may use,
+  // so the label can never meet a bar or a dot. MIN_HEAD keeps the old 34px
+  // top margin (20 + 14) when no stack needs more.
+  const pl = 34, pr = 8, pb = 26, ih = 130, BAND = 20, MIN_HEAD = 14
   const n = Math.max(buckets.length, 1)
   const yMax = niceMax(Math.max(0, ...buckets.map(b => b.views)))
   const first = buckets[0], mid = buckets[Math.floor((buckets.length - 1) / 2)], last = buckets[buckets.length - 1]
@@ -207,17 +210,16 @@ function BucketChart({ buckets, grouping, now, liveFrom }: {
     const bw = (W - pl - pr) / n
     const r = Math.max(2.5, Math.min(4.5, bw / 2.4))
     const step = r * 2 + 2
-    // Room above the tallest stack: up to six dots plus a "+n" line. The bars
-    // keep their 130px; the chart grows taller only when a stack needs it.
-    const stackH = (b: OverviewBucket) => {
-      if (!b.applications) return 0
-      const { shown, extra } = dotStack(b.applications)
-      return shown * step + 4 + (extra ? 14 : 0)
-    }
-    const headroom = Math.max(0, Math.max(0, ...buckets.map(stackH)) - (pt - 4))
-    const top = pt + headroom
+    // Room between the band and the top gridline: enough for each bucket's
+    // stack (up to six dots plus "+n") above its own bar. The bars keep their
+    // 130px; the chart grows taller only when a stack needs it.
+    const ideal = (b: OverviewBucket) => { const s = dotStack(b.applications); return dotStackHeight(s.shown, s.extra, r, step) }
+    const head = Math.max(MIN_HEAD, ...buckets.map(b => ideal(b) - ih * (1 - b.views / yMax)))
+    const top = BAND + Math.ceil(head)
     const H = top + ih + pb
     const y = (v: number) => top + ih - (ih * v) / yMax
+    // What each stack may draw: never above the band's bottom edge.
+    const stacks = buckets.map(b => fitDots(b.applications, y(b.views) - BAND, r, step))
     const barW = Math.max(1, Math.min(bw * 0.64, 48))
     const ticks = [0, yMax / 2, yMax]
     const liveKey = liveFrom ? bucketKey(liveFrom, grouping) : null
@@ -230,10 +232,32 @@ function BucketChart({ buckets, grouping, now, liveFrom }: {
             <text x={pl - 8} y={y(t) + 4} textAnchor="end" fontSize="12" fill="#64748b">{Number.isInteger(t) ? t : t.toFixed(1)}</text>
           </g>
         ))}
+        {liveIdx >= 0 && liveFrom && (() => {
+          // In the bucket that holds the date, at that bucket's left edge. The
+          // label lives in the band above the plot, level with the top of the
+          // dashed line, so it cannot meet a bar or a dot. It sits right of
+          // the line (it reads forward from the day the advert went live), or
+          // left when there is no room on the right. Under 480px the words
+          // shorten. Drawn BEFORE the buckets so a haloed "+n" paints over the
+          // dashed line rather than under it; nothing else draws in the band.
+          const x = pl + liveIdx * bw
+          const date = shortDate(liveFrom, now)
+          const text = W < 480 ? `Live ${date}` : `Advert live, ${date}`
+          const tw = text.length * 6.6 // generous for 12px; measured ~5.6/char
+          const right = x + 6 + tw <= W - pr
+          return (
+            <g>
+              <line x1={x} x2={x} y1={4} y2={top + ih} stroke="#0F172A" strokeDasharray="3 3" />
+              <text data-testid="insights-live-label" x={right ? x + 6 : x - 6} y={14} textAnchor={right ? 'start' : 'end'} fontSize="12" fill="#334155"
+                paintOrder="stroke" stroke="#fff" strokeWidth={4} strokeLinejoin="round">{text}</text>
+            </g>
+          )
+        })()}
         {buckets.map((b, i) => {
           const cx = pl + (i + 0.5) * bw
-          const { shown, extra } = dotStack(b.applications)
+          const { shown, extra } = stacks[i]
           const topDot = y(b.views) - (r + 4) - (shown - 1) * step
+          const plusY = shown ? topDot - r - 4 : y(b.views) - 4
           return (
             <g key={b.key} data-bucket={b.key} data-views={b.views} data-applications={b.applications}>
               <title>{`${b.label}: ${plural(b.views, 'view', 'views')}, ${plural(b.applications, 'application', 'applications')}`}</title>
@@ -244,25 +268,12 @@ function BucketChart({ buckets, grouping, now, liveFrom }: {
                 <circle key={k} cx={cx} cy={y(b.views) - (r + 4) - k * step} r={r} fill="#0F172A" stroke="#fff" strokeWidth="1.5" />
               ))}
               {extra > 0 && (
-                <text x={cx} y={topDot - r - 4} textAnchor="middle" fontSize="11" fontWeight="600" fill="#0F172A">+{extra}</text>
+                <text x={cx} y={plusY} textAnchor="middle" fontSize="11" fontWeight="600" fill="#0F172A"
+                  paintOrder="stroke" stroke="#fff" strokeWidth={4} strokeLinejoin="round">+{extra}</text>
               )}
             </g>
           )
         })}
-        {liveIdx >= 0 && liveFrom && (() => {
-          // In the bucket that holds the date, at that bucket's left edge.
-          // The label sits left of the line unless that would run it into
-          // the y-axis, then it goes right.
-          const x = pl + liveIdx * bw
-          const text = `Advert live, ${shortDate(liveFrom, now)}`
-          const left = x - 6 - text.length * 6.6 >= pl
-          return (
-            <g>
-              <line x1={x} x2={x} y1={top} y2={top + ih} stroke="#0F172A" strokeDasharray="3 3" />
-              <text x={left ? x - 6 : x + 6} y={top + 12} textAnchor={left ? 'end' : 'start'} fontSize="12" fill="#334155">{text}</text>
-            </g>
-          )
-        })()}
         <text x={pl} y={H - 6} textAnchor="start" fontSize="12" fill="#64748b">{first.label}</text>
         {buckets.length > 2 && <text x={pl + (Math.floor((buckets.length - 1) / 2) + 0.5) * bw} y={H - 6} textAnchor="middle" fontSize="12" fill="#64748b">{mid.label}</text>}
         {buckets.length > 1 && <text x={W - pr} y={H - 6} textAnchor="end" fontSize="12" fill="#64748b">{last.label}</text>}
