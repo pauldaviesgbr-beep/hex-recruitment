@@ -105,7 +105,7 @@ export default function InsightsOverview({ jobs, applications, views, range, cus
           const liveDays = ov.days.filter(d => d.date.getTime() >= new Date(ov.firstLive!.getFullYear(), ov.firstLive!.getMonth(), ov.firstLive!.getDate()).getTime()).length
           return liveDays * 2 <= ov.days.length ? (
             <p className={styles.chartNote}>
-              {jobs.length === 1 ? 'Your advert has' : 'You’ve had an advert'} been live for {liveDays} of these {ov.days.length} days, so most of the chart is empty. It fills in as the days go by.
+              {jobs.length === 1 ? 'Your advert has' : 'Your adverts have'} been live for {liveDays} of these {ov.days.length} days, so most of the chart is empty. It fills in as the days go by.
             </p>
           ) : null
         })()}

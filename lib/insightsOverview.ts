@@ -360,5 +360,6 @@ export function windowDates(w: OverviewWindow): string {
 }
 
 export function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`
+  // en-GB grouping: "2,500 views", never "2500 views" (seen on a 12-month shot).
+  return `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 }
