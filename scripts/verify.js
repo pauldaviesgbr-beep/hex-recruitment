@@ -732,6 +732,9 @@ const ALL = [
   // (7 Dec 2026) found the old page mixing in-range and all-time numbers.
   // Pure, with two controls; watched failing with the row filter reduced to
   // live adverts only: 6 named failures, exit 1, green on restore.
+  // Also: the chart's day/week/month bars add up to the tiles for every range,
+  // and lib/fetchAllRows really pages past the server's silent 1,000-row cap
+  // (control: one request returns 1,000 of 2,500). Watched failing three ways.
   { name: 'insights:prove', cmd: npm, args: ['run', 'insights:prove'] },
   // The qualifier is EARNED per advert. Over-applying is the risk: "including
   // service charge" on a plain base is a new false statement that understates

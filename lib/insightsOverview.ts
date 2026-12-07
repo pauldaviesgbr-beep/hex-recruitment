@@ -74,8 +74,27 @@ export interface OverviewDay {
   applications: number
 }
 
+/** How the chart groups days (Claude Design tweaks, 7 Dec 2026). */
+export type ChartGrouping = 'day' | 'week' | 'month'
+
+export interface OverviewBucket {
+  /** day: YYYY-MM-DD · week: the Monday's YYYY-MM-DD · month: YYYY-MM */
+  key: string
+  /** The bucket's own first day — a Monday or the 1st, which can fall
+   *  before the window (a partial first bucket is drawn like a full one). */
+  start: Date
+  label: string
+  views: number
+  applications: number
+  /** Days of the window inside this bucket. */
+  dayCount: number
+}
+
 export interface Overview {
   window: OverviewWindow
+  grouping: ChartGrouping
+  /** The days, grouped. Every day of the window is in exactly one bucket. */
+  buckets: OverviewBucket[]
   liveJobs: OverviewJob[]
   views: number
   applications: number
@@ -212,8 +231,12 @@ export function buildOverview(
     daysAgo: Math.max(0, Math.floor((localMidnight(now).getTime() - localMidnight(new Date(oldest.applied_at)).getTime()) / DAY)),
   } : null
 
+  const grouping = chartGrouping(window)
+
   return {
     window,
+    grouping,
+    buckets: bucketDays(days, grouping),
     liveJobs: input.jobs.filter(j => j.status === 'active'),
     views: views.length,
     applications: apps.length,
@@ -224,6 +247,77 @@ export function buildOverview(
     oldestUnopened,
     advertsWaiting: rows.filter(r => r.notOpened > 0),
   }
+}
+
+// ---- Chart grouping ------------------------------------------------------
+//
+// Claude Design's tweaks of 7 Dec 2026: at long ranges one bar per day is a
+// few hairlines in an empty box.
+//   7 / 30 days            -> day
+//   90 days                -> week (Monday to Sunday)
+//   12 months, All time    -> week if 26 weeks (182 days) or less, else month
+//   Custom                 -> day up to 31 days, week up to 26 weeks, else month
+
+const WEEKS_26 = 182
+
+export function chartGrouping(w: OverviewWindow): ChartGrouping {
+  switch (w.range) {
+    case '7d':
+    case '30d': return 'day'
+    case '90d': return 'week'
+    case 'custom': return w.days <= 31 ? 'day' : w.days <= WEEKS_26 ? 'week' : 'month'
+    default: return w.days <= WEEKS_26 ? 'week' : 'month'
+  }
+}
+
+/** Monday on or before d, at local midnight. */
+export function mondayOf(d: Date): Date {
+  const back = (d.getDay() + 6) % 7
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - back)
+}
+
+export function bucketStart(d: Date, g: ChartGrouping): Date {
+  if (g === 'week') return mondayOf(d)
+  if (g === 'month') return new Date(d.getFullYear(), d.getMonth(), 1)
+  return localMidnight(d)
+}
+
+export function bucketKey(d: Date, g: ChartGrouping): string {
+  const s = bucketStart(d, g)
+  return g === 'month' ? dayKey(s).slice(0, 7) : dayKey(s)
+}
+
+/** "1 Aug" · "w/c 6 Oct" · "Oct 2026" */
+export function bucketLabel(start: Date, g: ChartGrouping): string {
+  if (g === 'month') return start.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })
+  const dm = start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  return g === 'week' ? `w/c ${dm}` : dm
+}
+
+export function bucketDays(days: OverviewDay[], g: ChartGrouping): OverviewBucket[] {
+  const out: OverviewBucket[] = []
+  const byKey = new Map<string, OverviewBucket>()
+  for (const d of days) {
+    const key = bucketKey(d.date, g)
+    let b = byKey.get(key)
+    if (!b) {
+      const start = bucketStart(d.date, g)
+      b = { key, start, label: bucketLabel(start, g), views: 0, applications: 0, dayCount: 0 }
+      byKey.set(key, b)
+      out.push(b)
+    }
+    b.views += d.views
+    b.applications += d.applications
+    b.dayCount++
+  }
+  return out
+}
+
+/** Application dots: one each, at most 6, the rest as "+n". */
+export const DOT_CAP = 6
+export function dotStack(n: number): { shown: number; extra: number } {
+  const shown = Math.min(Math.max(0, n), DOT_CAP)
+  return { shown, extra: Math.max(0, n - shown) }
 }
 
 // ---- Words ---------------------------------------------------------------

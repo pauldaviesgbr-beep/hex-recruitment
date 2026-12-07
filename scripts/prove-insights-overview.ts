@@ -21,12 +21,23 @@
 //   B. a rolling 30×24h window must give a DIFFERENT answer from the calendar
 //      window on the boundary fixture — so check 4 can tell the two apart.
 //
+// CHART GROUPING (Claude Design tweaks, 7 Dec): day / week / month by range,
+// weeks Monday to Sunday, every day in exactly one bucket, and the BUCKET
+// totals equal the tiles for every range. Plus the six-dot cap.
+//
+// PAGING (lib/fetchAllRows, Paul's go 7 Dec): the server caps a response at
+// 1,000 rows without an error. Proved on fake pages with that cap: 2,500 rows
+// come back as 2,500; an exact 2,000 still ends; an error on page 2 is
+// returned, not swallowed. Control C: ONE request, which is what the page did
+// before, returns 1,000 of the 2,500.
+//
 // Pure: no network, no database. Runs everywhere, so it sits in verify.
 
 import {
-  buildOverview, overviewWindow, localMidnight,
-  type Overview, type OverviewApplication, type OverviewJob, type OverviewView, type OverviewRange,
+  buildOverview, overviewWindow, localMidnight, chartGrouping, dotStack,
+  type Overview, type OverviewApplication, type OverviewJob, type OverviewView, type OverviewRange, type OverviewWindow,
 } from '../lib/insightsOverview'
+import { fetchAllRows, PAGE_SIZE } from '../lib/fetchAllRows'
 
 const results: { name: string; ok: boolean; detail: string }[] = []
 const check = (name: string, ok: boolean, detail = '') => results.push({ name, ok, detail })
@@ -97,6 +108,12 @@ function disagreements(ov: Overview): string[] {
   if (dv !== ov.views) out.push(`chart views ${dv} ≠ tile ${ov.views}`)
   if (da !== ov.applications) out.push(`chart applications ${da} ≠ tile ${ov.applications}`)
   if (ov.days.length !== ov.window.days) out.push(`chart has ${ov.days.length} bars for ${ov.window.days} days`)
+  const bv = ov.buckets.reduce((s, b) => s + b.views, 0)
+  const ba = ov.buckets.reduce((s, b) => s + b.applications, 0)
+  const bd = ov.buckets.reduce((s, b) => s + b.dayCount, 0)
+  if (bv !== ov.views) out.push(`bucket views ${bv} ≠ tile ${ov.views}`)
+  if (ba !== ov.applications) out.push(`bucket applications ${ba} ≠ tile ${ov.applications}`)
+  if (bd !== ov.window.days) out.push(`buckets cover ${bd} days of ${ov.window.days}`)
   const strip = ov.advertsWaiting.reduce((s, r) => s + r.notOpened, 0)
   if (strip !== ov.notOpened) out.push(`strip adverts ${strip} ≠ tile ${ov.notOpened}`)
   return out
@@ -108,7 +125,7 @@ for (const range of ['7d', '30d', '90d', '12m', 'all'] as const) {
   const ov = buildOverview(data, win, NOW)
   const bad = disagreements(ov)
   check(`${range}: tiles, table, chart and strip agree`, bad.length === 0,
-    bad.length ? bad.join('; ') : `views ${ov.views} · applications ${ov.applications} · not opened ${ov.notOpened} · ${ov.rows.length} rows · ${ov.days.length} days`)
+    bad.length ? bad.join('; ') : `views ${ov.views} · applications ${ov.applications} · not opened ${ov.notOpened} · ${ov.rows.length} rows · ${ov.days.length} days in ${ov.buckets.length} ${ov.grouping} bars`)
   const e = expected(range)
   check(`${range}: counts match the dates it names`,
     ov.views === e.views && ov.applications === e.applications && ov.notOpened === e.notOpened,
@@ -167,6 +184,60 @@ const boundary = {
   check('custom: a future end date stops at now', w.end.getTime() === NOW.getTime() && w.days === 7, `${w.end.toString()} · ${w.days} days`)
 }
 
+// ---- Chart grouping ----
+{
+  const want: Record<string, string> = { '7d': 'day', '30d': 'day', '90d': 'week', '12m': 'month', all: 'month' }
+  const got = (['7d', '30d', '90d', '12m', 'all'] as const).map(r => `${r}:${buildOverview(data, overviewWindow(r, NOW, data), NOW).grouping}`)
+  check('grouping by range: 7d/30d day, 90d week, 12m month, all (701 days) month',
+    got.join(' ') === Object.entries(want).map(([k, v]) => `${k}:${v}`).join(' '), got.join(' '))
+  const w = (range: OverviewRange, days: number): OverviewWindow => ({ range, start: NOW, end: NOW, days })
+  const edge = [
+    ['all', 182, 'week'], ['all', 183, 'month'], ['custom', 31, 'day'], ['custom', 32, 'week'],
+    ['custom', 182, 'week'], ['custom', 183, 'month'],
+  ] as const
+  const bad = edge.filter(([r, d, g]) => chartGrouping(w(r, d)) !== g).map(([r, d, g]) => `${r} ${d}d gave ${chartGrouping(w(r, d))}, want ${g}`)
+  check('grouping edges: 26 weeks (182 days) is the last week, 31 days the last custom day', bad.length === 0, bad.join('; ') || '6 edges right')
+
+  const o90 = buildOverview(data, overviewWindow('90d', NOW, data), NOW)
+  const notMonday = o90.buckets.filter(b => b.start.getDay() !== 1)
+  check('90d: every week starts on a Monday', notMonday.length === 0 && o90.buckets.length > 0, `${o90.buckets.length} weeks, first ${o90.buckets[0]?.label}`)
+  check('90d: a partial first week counts only the window\'s days', o90.buckets[0].dayCount <= 7 && o90.buckets.slice(1, -1).every(b => b.dayCount === 7),
+    `first ${o90.buckets[0].dayCount} days, last ${o90.buckets[o90.buckets.length - 1].dayCount}`)
+  check('week labels read "w/c 6 Oct"', o90.buckets.every(b => /^w\/c \d{1,2} [A-Z][a-z]{2,3}$/.test(b.label)), o90.buckets.slice(0, 2).map(b => b.label).join(', '))
+  const o12 = buildOverview(data, overviewWindow('12m', NOW, data), NOW)
+  check('month buckets start on the 1st and read "Oct 2026"',
+    o12.buckets.every(b => b.start.getDate() === 1 && /^[A-Z][a-z]{2,3} \d{4}$/.test(b.label)), `${o12.buckets.length} months, ${o12.buckets[0].label} to ${o12.buckets[o12.buckets.length - 1].label}`)
+  const o7 = buildOverview(data, overviewWindow('7d', NOW, data), NOW)
+  check('day labels read "1 Aug"', o7.buckets.length === 7 && o7.buckets.every(b => /^\d{1,2} [A-Z][a-z]{2,3}$/.test(b.label)), o7.buckets.map(b => b.label).join(', '))
+  const ds = [dotStack(0), dotStack(6), dotStack(9)]
+  check('dots: six at most, the rest as +n', ds[0].shown === 0 && ds[1].shown === 6 && ds[1].extra === 0 && ds[2].shown === 6 && ds[2].extra === 3,
+    ds.map(d => `${d.shown}+${d.extra}`).join(' '))
+}
+
+// ---- Paging ----
+const paging = (async () => {
+  // A fake table behind a server that caps every response at 1,000 rows.
+  const table = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i }))
+  const server = (rows: { id: number }[], failOnPage?: number) => {
+    let calls = 0
+    const page = async (from: number, to: number) => {
+      calls++
+      if (failOnPage && calls === failOnPage) return { data: null, error: new Error('page failed') }
+      return { data: rows.slice(from, Math.min(to + 1, from + 1000)), error: null }
+    }
+    return { page, calls: () => calls }
+  }
+  const s1 = server(table(2500)); const r1 = await fetchAllRows(s1.page)
+  check('paging: 2,500 rows behind a 1,000 cap come back as 2,500', r1.data.length === 2500 && !r1.error && new Set(r1.data.map(r => r.id)).size === 2500, `${r1.data.length} rows, ${s1.calls()} requests`)
+  const s2 = server(table(2000)); const r2 = await fetchAllRows(s2.page)
+  check('paging: exactly 2,000 rows ends cleanly', r2.data.length === 2000 && !r2.error && s2.calls() === 3, `${r2.data.length} rows, ${s2.calls()} requests`)
+  const s3 = server(table(2500), 2); const r3 = await fetchAllRows(s3.page)
+  check('paging: an error on page 2 is returned, not swallowed', !!r3.error, `error: ${r3.error ? 'returned' : 'NONE'}, rows so far ${r3.data.length}`)
+  // CONTROL C: one request — what the page did before — stops at the cap.
+  const one = await server(table(2500)).page(0, 100000)
+  check('control C: a single request returns 1,000 of 2,500', one.data!.length === 1000 && PAGE_SIZE === 1000, `${one.data!.length}`)
+})()
+
 // CONTROL A: break the table the way the row filter prevents — drop adverts
 // that are not live — and the agreement check must notice.
 {
@@ -176,6 +247,7 @@ const boundary = {
   check('control A: a table missing the filled advert FAILS the sums check', bad.length > 0, bad.join('; ') || 'NOT DETECTED')
 }
 
+paging.then(() => {
 let failed = 0
 for (const r of results) {
   if (!r.ok) failed++
@@ -183,3 +255,4 @@ for (const r of results) {
 }
 console.log(failed ? `\n${failed} of ${results.length} FAILED` : `\nall ${results.length} passed`)
 process.exitCode = failed ? 1 : 0
+})

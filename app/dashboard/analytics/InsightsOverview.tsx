@@ -8,8 +8,9 @@ import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Ico } from '@/components/icons'
 import {
-  buildOverview, overviewWindow, countWord, shortDate, rangeLabel, windowDates, plural,
-  type OverviewRange, type OverviewJob, type OverviewApplication, type OverviewView, type Overview, type OverviewDay,
+  buildOverview, overviewWindow, countWord, shortDate, rangeLabel, windowDates, plural, bucketKey, dotStack,
+  type OverviewRange, type OverviewJob, type OverviewApplication, type OverviewView, type Overview,
+  type OverviewBucket, type ChartGrouping,
 } from '@/lib/insightsOverview'
 import styles from './InsightsOverview.module.css'
 
@@ -92,14 +93,14 @@ export default function InsightsOverview({ jobs, applications, views, range, cus
 
       <section className={styles.card} aria-labelledby="insights-chart-title">
         <div className={styles.cardHead}>
-          <b id="insights-chart-title">Views and applications, by day</b>
+          <b id="insights-chart-title">Views and applications, by {ov.grouping}</b>
           <span>Follows the dates above</span>
         </div>
         <div className={styles.legend}>
           <span><i style={{ background: '#94A3B8' }} />Views</span>
           <span><i style={{ background: '#0F172A', borderRadius: '50%' }} />Applications, one dot each</span>
         </div>
-        <DayChart days={ov.days} now={now} liveFrom={firstLiveInWindow ? ov.firstLive : null} />
+        <BucketChart buckets={ov.buckets} grouping={ov.grouping} now={now} liveFrom={firstLiveInWindow ? ov.firstLive : null} />
         {firstLiveInWindow && ov.firstLive && (() => {
           const liveDays = ov.days.filter(d => d.date.getTime() >= new Date(ov.firstLive!.getFullYear(), ov.firstLive!.getMonth(), ov.firstLive!.getDate()).getTime()).length
           return liveDays * 2 <= ov.days.length ? (
@@ -175,7 +176,13 @@ function Tile({ label, value, caption, word, keyTile, link, testid, count }: {
   )
 }
 
-function DayChart({ days, now, liveFrom }: { days: OverviewDay[]; now: Date; liveFrom: Date | null }) {
+// Bars per bucket (day, week or month — lib/insightsOverview chartGrouping).
+// A partial first or last bucket is drawn like a full one, never scaled up.
+// Each <g data-views data-applications> carries its bucket's totals so a
+// drive can check they add up to the tiles.
+function BucketChart({ buckets, grouping, now, liveFrom }: {
+  buckets: OverviewBucket[]; grouping: ChartGrouping; now: Date; liveFrom: Date | null
+}) {
   const box = useRef<HTMLDivElement>(null)
   const [W, setW] = useState(0)
   useEffect(() => {
@@ -188,22 +195,33 @@ function DayChart({ days, now, liveFrom }: { days: OverviewDay[]; now: Date; liv
     return () => ro.disconnect()
   }, [])
 
-  const H = 190, pl = 34, pr = 8, pt = 34, pb = 26
-  const n = Math.max(days.length, 1)
-  const maxViews = Math.max(0, ...days.map(d => d.views))
-  const yMax = niceMax(maxViews)
-  const first = days[0], mid = days[Math.floor((days.length - 1) / 2)], last = days[days.length - 1]
-  const label = first && last ? `Views per day and applications, ${shortDate(first.date, now)} to ${shortDate(last.date, now)}` : 'Views and applications by day'
+  const pl = 34, pr = 8, pt = 34, pb = 26, ih = 130
+  const n = Math.max(buckets.length, 1)
+  const yMax = niceMax(Math.max(0, ...buckets.map(b => b.views)))
+  const first = buckets[0], mid = buckets[Math.floor((buckets.length - 1) / 2)], last = buckets[buckets.length - 1]
+  const per = grouping === 'day' ? 'per day' : grouping === 'week' ? 'per week' : 'per month'
+  const label = first && last ? `Views and applications ${per}, ${first.label} to ${last.label}` : 'Views and applications'
 
   let content: React.ReactNode = null
   if (W > 0 && first) {
-    const iw = W - pl - pr, ih = H - pt - pb, bw = iw / n
-    const y = (v: number) => pt + ih - (ih * v) / yMax
+    const bw = (W - pl - pr) / n
     const r = Math.max(2.5, Math.min(4.5, bw / 2.4))
     const step = r * 2 + 2
-    const maxDots = Math.max(1, Math.floor((pt - 4) / step) + 1)
+    // Room above the tallest stack: up to six dots plus a "+n" line. The bars
+    // keep their 130px; the chart grows taller only when a stack needs it.
+    const stackH = (b: OverviewBucket) => {
+      if (!b.applications) return 0
+      const { shown, extra } = dotStack(b.applications)
+      return shown * step + 4 + (extra ? 14 : 0)
+    }
+    const headroom = Math.max(0, Math.max(0, ...buckets.map(stackH)) - (pt - 4))
+    const top = pt + headroom
+    const H = top + ih + pb
+    const y = (v: number) => top + ih - (ih * v) / yMax
+    const barW = Math.max(1, Math.min(bw * 0.64, 48))
     const ticks = [0, yMax / 2, yMax]
-    const liveIdx = liveFrom ? days.findIndex(d => d.date.getTime() >= new Date(liveFrom.getFullYear(), liveFrom.getMonth(), liveFrom.getDate()).getTime()) : -1
+    const liveKey = liveFrom ? bucketKey(liveFrom, grouping) : null
+    const liveIdx = liveKey ? buckets.findIndex(b => b.key === liveKey) : -1
     content = (
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
         {ticks.map(t => (
@@ -212,51 +230,46 @@ function DayChart({ days, now, liveFrom }: { days: OverviewDay[]; now: Date; liv
             <text x={pl - 8} y={y(t) + 4} textAnchor="end" fontSize="12" fill="#64748b">{Number.isInteger(t) ? t : t.toFixed(1)}</text>
           </g>
         ))}
-        {days.map((d, i) => d.views > 0 && (
-          <rect key={d.key} x={pl + i * bw + bw * 0.18} y={y(d.views)} width={Math.max(1, bw * 0.64)} height={pt + ih - y(d.views)} rx={Math.min(2, bw * 0.2)} fill="#94A3B8">
-            <title>{`${shortDate(d.date, now)}: ${plural(d.views, 'view', 'views')}`}</title>
-          </rect>
-        ))}
-        {days.map((d, i) => {
-          if (d.applications === 0) return null
+        {buckets.map((b, i) => {
           const cx = pl + (i + 0.5) * bw
-          const shown = Math.min(d.applications, maxDots)
-          const extra = d.applications - shown
+          const { shown, extra } = dotStack(b.applications)
+          const topDot = y(b.views) - (r + 4) - (shown - 1) * step
           return (
-            <g key={'a' + d.key}>
-              <title>{`${shortDate(d.date, now)}: ${plural(d.applications, 'application', 'applications')}`}</title>
+            <g key={b.key} data-bucket={b.key} data-views={b.views} data-applications={b.applications}>
+              <title>{`${b.label}: ${plural(b.views, 'view', 'views')}, ${plural(b.applications, 'application', 'applications')}`}</title>
+              {b.views > 0 && (
+                <rect x={cx - barW / 2} y={y(b.views)} width={barW} height={top + ih - y(b.views)} rx={Math.min(2, barW * 0.2)} fill="#94A3B8" />
+              )}
               {Array.from({ length: shown }).map((_, k) => (
-                <circle key={k} cx={cx} cy={y(d.views) - (r + 4) - k * step} r={r} fill="#0F172A" stroke="#fff" strokeWidth="1.5" />
+                <circle key={k} cx={cx} cy={y(b.views) - (r + 4) - k * step} r={r} fill="#0F172A" stroke="#fff" strokeWidth="1.5" />
               ))}
               {extra > 0 && (
-                <text x={cx + r + 3} y={y(d.views) - (r + 4) - (shown - 1) * step + 4} fontSize="11" fill="#0F172A">+{extra}</text>
+                <text x={cx} y={topDot - r - 4} textAnchor="middle" fontSize="11" fontWeight="600" fill="#0F172A">+{extra}</text>
               )}
             </g>
           )
         })}
-        {liveIdx >= 0 && (() => {
+        {liveIdx >= 0 && liveFrom && (() => {
+          // In the bucket that holds the date, at that bucket's left edge.
           // The label sits left of the line unless that would run it into
-          // the y-axis (an advert that went live near the start of the
-          // window). Then it goes right. Width is estimated at 12px type;
-          // the drive found "Advert live, 3 Aug" clipped to "e, 3 Aug" over
-          // the top tick before this.
+          // the y-axis, then it goes right.
           const x = pl + liveIdx * bw
-          const text = `Advert live, ${shortDate(days[liveIdx].date, now)}`
+          const text = `Advert live, ${shortDate(liveFrom, now)}`
           const left = x - 6 - text.length * 6.6 >= pl
           return (
             <g>
-              <line x1={x} x2={x} y1={pt} y2={pt + ih} stroke="#0F172A" strokeDasharray="3 3" />
-              <text x={left ? x - 6 : x + 6} y={pt + 12} textAnchor={left ? 'end' : 'start'} fontSize="12" fill="#334155">{text}</text>
+              <line x1={x} x2={x} y1={top} y2={top + ih} stroke="#0F172A" strokeDasharray="3 3" />
+              <text x={left ? x - 6 : x + 6} y={top + 12} textAnchor={left ? 'end' : 'start'} fontSize="12" fill="#334155">{text}</text>
             </g>
           )
         })()}
-        <text x={pl} y={H - 6} textAnchor="start" fontSize="12" fill="#64748b">{shortDate(first.date, now)}</text>
-        {days.length > 2 && <text x={pl + iw * ((Math.floor((days.length - 1) / 2) + 0.5) / n)} y={H - 6} textAnchor="middle" fontSize="12" fill="#64748b">{shortDate(mid.date, now)}</text>}
-        {days.length > 1 && <text x={W - pr} y={H - 6} textAnchor="end" fontSize="12" fill="#64748b">{shortDate(last.date, now)}</text>}
+        <text x={pl} y={H - 6} textAnchor="start" fontSize="12" fill="#64748b">{first.label}</text>
+        {buckets.length > 2 && <text x={pl + (Math.floor((buckets.length - 1) / 2) + 0.5) * bw} y={H - 6} textAnchor="middle" fontSize="12" fill="#64748b">{mid.label}</text>}
+        {buckets.length > 1 && <text x={W - pr} y={H - 6} textAnchor="end" fontSize="12" fill="#64748b">{last.label}</text>}
       </svg>
     )
   }
-  return <div ref={box} className={styles.chartBox} data-testid="insights-chart">{content}</div>
+  return <div ref={box} className={styles.chartBox} data-testid="insights-chart" data-grouping={grouping}>{content}</div>
 }
 
 function niceMax(v: number): number {

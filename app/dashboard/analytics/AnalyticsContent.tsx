@@ -23,6 +23,7 @@ import {
 import styles from './page.module.css'
 import { Ico, type IconName } from '@/components/icons'
 import InsightsOverview from './InsightsOverview'
+import { fetchAllRows } from '@/lib/fetchAllRows'
 
 /**
  * A job's pay as an annual figure, or null when the row cannot be read as one.
@@ -265,11 +266,15 @@ export default function AnalyticsContent() {
       if (jobIds.length > 0) {
         // Step 2: Fetch related data in parallel
         const [appsResult, interviewsResult, offersResult] = await Promise.all([
-          supabase
+          // Paged: the server returns at most 1,000 rows per request and says
+          // nothing when it stops. id is the tiebreaker that keeps pages stable.
+          fetchAllRows<any>((from, to) => supabase
             .from('job_applications')
             .select('id, job_id, candidate_id, status, applied_at, viewed_at, shortlisted_at, status_updated_at, created_at')
             .in('job_id', jobIds)
-            .order('applied_at', { ascending: false }),
+            .order('applied_at', { ascending: false })
+            .order('id', { ascending: true })
+            .range(from, to)),
           supabase
             .from('interviews')
             .select('id, application_id, job_id, candidate_id, interview_date, status, created_at')
@@ -287,20 +292,23 @@ export default function AnalyticsContent() {
         setInterviews(interviewsResult.data || [])
         setOffers(offersResult.data || [])
 
-        // Step 3: Fetch job views (with fallback for missing columns)
-        const { data: viewsData, error: viewsError } = await supabase
+        // Step 3: Fetch job views (with fallback for missing columns).
+        // PAGED. One request stopped at the server's 1,000-row cap without an
+        // error, so an employer with more views (Goldenkeys: 1,572) saw 1,000
+        // on every range long enough to hold them — on the Overview AND on
+        // Traffic and sources. Fixed 7 Dec 2026 on Paul's go.
+        const pageViews = (cols: string) => fetchAllRows<any>((from, to) => supabase
           .from('job_views')
-          .select('id, job_id, viewer_id, viewed_at, source, device_type')
+          .select(cols)
           .in('job_id', jobIds)
           .order('viewed_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to))
+        const { data: viewsData, error: viewsError } = await pageViews('id, job_id, viewer_id, viewed_at, source, device_type')
 
         if (viewsError) {
           // Fallback: fetch only base columns
-          const { data: baseViewsData, error: baseViewsError } = await supabase
-            .from('job_views')
-            .select('id, job_id, viewer_id, viewed_at')
-            .in('job_id', jobIds)
-            .order('viewed_at', { ascending: false })
+          const { data: baseViewsData, error: baseViewsError } = await pageViews('id, job_id, viewer_id, viewed_at')
           if (baseViewsError) setLoadError(true)
           setJobViews(baseViewsData || [])
         } else {
