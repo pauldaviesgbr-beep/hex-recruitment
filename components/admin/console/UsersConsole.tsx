@@ -209,7 +209,7 @@ export default function UsersConsole() {
   const copyEmails = async () => {
     const emails = Array.from(selected.values()).map(p => p.email).filter(Boolean)
     try { await navigator.clipboard.writeText(emails.join(', ')); say(`${emails.length} email${emails.length === 1 ? '' : 's'} copied`) }
-    catch { say('The browser would not let me copy. Nothing was copied.') }
+    catch { say('Copying isn’t allowed here, so nothing was copied.') }
   }
   const exportAll = async () => {
     const p = new URLSearchParams(listUrl.split('?')[1]); p.set('all', '1')
@@ -447,7 +447,7 @@ export default function UsersConsole() {
       )}
 
       {toast && (
-        <div className={c.toast} role="status" style={selected.size > 0 ? { bottom: 84 } : undefined} data-testid="toast">
+        <div className={c.toast} role="status" style={selected.size > 0 ? { bottom: 'calc(84px + var(--consent-h, 0px))' } : undefined} data-testid="toast">
           <span>{toast.text}</span>
           {toast.undo && <button type="button" data-testid="toast-undo" onClick={() => { const f = toast.undo!; setToast(null); f().catch(e => say(e.message || 'Undo failed. Check the person before trying again.')) }}>Undo</button>}
         </div>
