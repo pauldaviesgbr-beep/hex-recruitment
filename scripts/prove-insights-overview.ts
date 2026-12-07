@@ -34,7 +34,7 @@
 // Pure: no network, no database. Runs everywhere, so it sits in verify.
 
 import {
-  buildOverview, overviewWindow, localMidnight, chartGrouping, dotStack,
+  buildOverview, overviewWindow, localMidnight, chartGrouping, dotStack, fitDots, dotStackHeight,
   type Overview, type OverviewApplication, type OverviewJob, type OverviewView, type OverviewRange, type OverviewWindow,
 } from '../lib/insightsOverview'
 import { fetchAllRows, PAGE_SIZE } from '../lib/fetchAllRows'
@@ -212,6 +212,16 @@ const boundary = {
   const ds = [dotStack(0), dotStack(6), dotStack(9)]
   check('dots: six at most, the rest as +n', ds[0].shown === 0 && ds[1].shown === 6 && ds[1].extra === 0 && ds[2].shown === 6 && ds[2].extra === 3,
     ds.map(d => `${d.shown}+${d.extra}`).join(' '))
+  // The label band: a stack never draws taller than the room it is given,
+  // and whatever it cannot draw is counted in "+n", so nothing is lost.
+  const r = 4.5, step = 11
+  const cases: [number, number][] = [[3, 999], [9, 999], [6, 30], [9, 30], [4, 14], [9, 14], [2, 0]]
+  const fits = cases.map(([n, room]) => ({ n, room, ...fitDots(n, room, r, step) }))
+  check('dots: a stack never draws taller than its room, and nothing is lost',
+    fits.every(f => f.shown + f.extra === f.n && dotStackHeight(f.shown, f.extra, r, step) <= Math.max(f.room, 14)),
+    fits.map(f => `${f.n}@${f.room}px→${f.shown}+${f.extra}`).join(' '))
+  check('dots: with room to spare, fitDots is the six-dot rule unchanged',
+    [0, 1, 6, 9].every(n => { const a = fitDots(n, 999, r, step), b = dotStack(n); return a.shown === b.shown && a.extra === b.extra }))
 }
 
 // ---- Paging ----

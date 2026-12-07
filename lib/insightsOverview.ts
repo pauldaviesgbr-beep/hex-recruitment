@@ -320,6 +320,25 @@ export function dotStack(n: number): { shown: number; extra: number } {
   return { shown, extra: Math.max(0, n - shown) }
 }
 
+// Height a stack draws above its bar's top: a 4px gap, then dots of radius r
+// every `step`, then a "+n" line (DOT_PLUS_H) when some are not drawn. With
+// no dots drawn, "+n" alone sits just above the bar.
+export const DOT_PLUS_H = 14
+export function dotStackHeight(shown: number, extra: number, r: number, step: number): number {
+  if (shown === 0) return extra ? DOT_PLUS_H : 0
+  return 4 + 2 * r + (shown - 1) * step + (extra ? DOT_PLUS_H : 0)
+}
+
+// The six-dot rule, plus room: draw as many dots as fit in `room` px above the
+// bar, and count the rest in "+n". Nothing is lost, only moved into the count.
+// The chart grows to fit six dots, so this only caps when that sum is wrong —
+// it is the guarantee that a stack never reaches the label band above the plot.
+export function fitDots(n: number, room: number, r: number, step: number): { shown: number; extra: number } {
+  let { shown, extra } = dotStack(n)
+  while (shown > 0 && dotStackHeight(shown, extra, r, step) > room) { shown--; extra++ }
+  return { shown, extra }
+}
+
 // ---- Words ---------------------------------------------------------------
 
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
