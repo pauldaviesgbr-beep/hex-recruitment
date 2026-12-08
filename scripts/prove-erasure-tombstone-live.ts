@@ -28,6 +28,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { eraseAccount } from '../lib/eraseAccount'
 import { TOMBSTONE_USER_ID, TOMBSTONE_EMAIL } from '../lib/protectedAccounts'
+import {
+  persist, readGone, deleteAuthUser, authUsersMatching, rowsMatching, stampOf, isStale,
+  sweepReport, appMarker, sweepMarkedApplications,
+} from './lib/live-fixtures'
 
 const env: Record<string, string> = {}
 const envPath = path.join(process.cwd(), '.env.local')
@@ -54,7 +58,49 @@ const check = (label: string, ok: boolean, detail?: string) => {
   console.log('  ' + (ok ? 'ok   ' : 'FAIL ') + label.padEnd(62) + (detail ?? ''))
 }
 
+// ── THE SWEEP: WHAT A DEAD EARLIER RUN LEFT ──────────────────────────────────
+// A run can die before its erasure (the proof user still exists, so its rows
+// are found through it) or after it (the user is gone and the rows point at
+// the tombstone). Every marker below survives the erasure — the plan rewrites
+// names and content, not these — and every one carries the run stamp, so only
+// STALE runs are touched, never a sibling still going. See live-fixtures.ts.
+async function sweepStale(): Promise<boolean> {
+  const failures: string[] = []
+  let found = 0, removed = 0
+  const del = async (label: string, fn: () => PromiseLike<{ error: any }>) => {
+    found++; const e = await persist(fn); if (e) failures.push(`${label}: ${e}`); else { removed++; console.log(`  sweep removed: ${label}`) }
+  }
+  // Before-erasure remains: the proof user and everything hung off it.
+  for (const u of (await authUsersMatching(admin, /^proof@tombstone-proof-(\d{13})\.invalid$/)).filter(u => isStale(stampOf(u.email)))) {
+    await del(`offers of ${u.email}`, () => admin.from('job_offers').delete().eq('candidate_id', u.id))
+    await del(`applications of ${u.email}`, () => admin.from('job_applications').delete().eq('candidate_id', u.id))
+    await del(`messages of ${u.email}`, () => admin.from('messages').delete().eq('sender_id', u.id))
+    await del(`conversations of ${u.email}`, () => admin.from('conversations').delete().eq('participant_1', u.id))
+    found++; const e = await deleteAuthUser(admin, u.id); if (e) failures.push(`${u.email} login: ${e}`); else { removed++; console.log(`  sweep removed: login ${u.email}`) }
+  }
+  // After-erasure remains, found by the markers the erasure keeps.
+  for (const o of (await rowsMatching(admin, 'job_offers', 'id, signature_name', 'signature_name', 'Proof Runner %', /^Proof Runner (\d{13})$/)).filter(r => isStale(stampOf(r.signature_name)))) {
+    await del(`offer ${o.signature_name}`, () => admin.from('job_offers').delete().eq('id', o.id))
+  }
+  for (const c of (await rowsMatching(admin, 'conversations', 'id, last_message', 'last_message', 'I am very interested in this role. %', /^I am very interested in this role\. (\d{13})$/)).filter(r => isStale(stampOf(r.last_message)))) {
+    await del(`messages in ${c.id}`, () => admin.from('messages').delete().eq('conversation_id', c.id))
+    await del(`conversation ${c.id} from the run at ${new Date(stampOf(c.last_message)!).toISOString()}`, () => admin.from('conversations').delete().eq('id', c.id))
+  }
+  for (const d of (await rowsMatching(admin, 'user_departures', 'id, email_domain', 'email_domain', 'tombstone-proof-%', /^tombstone-proof-(\d{13})\.invalid$/)).filter(r => isStale(stampOf(r.email_domain)))) {
+    await del(`departure ${d.email_domain}`, () => admin.from('user_departures').delete().eq('id', d.id))
+  }
+  console.log(sweepReport('tombstone fixtures', found, removed, failures))
+  const appLine = await sweepMarkedApplications(admin)
+  console.log(appLine)
+  return failures.length === 0 && !appLine.includes('COULD NOT REMOVE')
+}
+
 async function main() {
+  try {
+    if (!(await sweepStale())) check('the sweep removed every stale fixture', false)
+  } catch (e: any) {
+    check('the sweep could read and clean earlier fixtures', false, e?.message)
+  }
   const stamp = Date.now()
   // THE DOMAIN IS THE DISCRIMINATOR, AND IT HAS TO BE PER-RUN.
   // `user_departures` records the email DOMAIN and a fixed zero uuid, so a
@@ -123,6 +169,7 @@ async function main() {
     // at a time, which is how the first two were found.
     const { data: app, error: aErr } = await admin.from('job_applications').insert({
       job_id: jobId, candidate_id: userId, status: 'pending',
+      job_title: appMarker(stamp),   // survives the erasure, so a dead run's row can be swept
     }).select('id').single()
     if (aErr || !app) throw new Error('could not create the application: ' + aErr?.message)
     appId = app.id as string
@@ -201,33 +248,36 @@ async function main() {
     // two things that must be cleaned up by hand — and the conversation with
     // them, since it is ours and would otherwise sit in the test employer's
     // inbox forever.
-    if (offerId) await admin.from('job_offers').delete().eq('id', offerId).then(() => {}, () => {})
-    if (appId) await admin.from('job_applications').delete().eq('id', appId).then(() => {}, () => {})
-    if (msgId) await admin.from('messages').delete().eq('id', msgId).then(() => {}, () => {})
-    if (convId) await admin.from('conversations').delete().eq('id', convId).then(() => {}, () => {})
+    // Every delete retried and its failure REPORTED — these used to be
+    // `.then(() => {}, () => {})`, which swallowed them (live-fixtures.ts).
+    const failed: string[] = []
+    const run = async (label: string, fn: () => PromiseLike<{ error: any }>) => { const e = await persist(fn); if (e) failed.push(`${label}: ${e}`) }
+    if (offerId) await run('offer', () => admin.from('job_offers').delete().eq('id', offerId!))
+    if (appId) await run('application', () => admin.from('job_applications').delete().eq('id', appId!))
+    if (msgId) await run('message', () => admin.from('messages').delete().eq('id', msgId!))
+    if (convId) await run('conversation', () => admin.from('conversations').delete().eq('id', convId!))
     // ONLY OUR OWN. The previous filter was reason + gmail.com + the zero
     // uuid, every part of which a SIBLING proof's row also satisfies — so
     // this delete used to destroy another running proof's audit row.
-    await admin.from('user_departures').delete()
+    await run('departure row', () => admin.from('user_departures').delete()
       .eq('reason', 'self_deleted').eq('email_domain', DOMAIN)
-      .eq('user_id', '00000000-0000-0000-0000-000000000000').then(() => {}, () => {})
-    if (userId) await admin.auth.admin.deleteUser(userId).catch(() => {})
+      .eq('user_id', '00000000-0000-0000-0000-000000000000'))
+    if (userId) { const e = await deleteAuthUser(admin, userId); if (e) failed.push('login: ' + e) }
+    check('teardown: every delete was accepted', failed.length === 0, failed.join('; ') || 'yes')
 
-    // PROVE THE TEARDOWN. An orphan offer or a stray message left in the test
-    // employer's inbox by a proof is exactly the mess this project keeps
-    // finding months later.
+    // PROVE THE TEARDOWN. Gone only when a read SUCCEEDED and found nothing —
+    // a failed read used to count as gone.
     for (const [label, table, id] of [
-      ['offer', 'job_offers', offerId], ['message', 'messages', msgId],
-      ['conversation', 'conversations', convId],
+      ['offer', 'job_offers', offerId], ['application', 'job_applications', appId],
+      ['message', 'messages', msgId], ['conversation', 'conversations', convId],
     ] as const) {
       if (!id) continue
-      const { data: left } = await admin.from(table).select('id').eq('id', id).maybeSingle()
-      check(`teardown: the throwaway ${label} is gone`, !left, left ? 'STILL THERE' : 'gone')
+      const state = await readGone(() => admin.from(table).select('id').eq('id', id).maybeSingle())
+      check(`teardown: the throwaway ${label} is gone`, state === 'gone', state)
     }
-    const { count: leftDep } = await admin.from('user_departures')
-      .select('*', { count: 'exact', head: true })
-      .eq('reason', 'self_deleted').eq('email_domain', DOMAIN)
-    check('teardown: the proof\'s departure row is gone', (leftDep || 0) === 0, `${leftDep} left`)
+    const depState = await readGone(() => admin.from('user_departures').select('id')
+      .eq('reason', 'self_deleted').eq('email_domain', DOMAIN))
+    check('teardown: the proof\'s departure row is gone', depState === 'gone', depState)
   }
 
   console.log('')

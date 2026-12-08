@@ -28,6 +28,10 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { eraseAccount } from '../lib/eraseAccount'
+import {
+  persist, readGone, deleteAuthUser, authUserGone, authUsersMatching, rowsMatching, stampOf, isStale,
+  sweepReport, appMarker, sweepMarkedApplications,
+} from './lib/live-fixtures'
 import { EMPLOYER_ERASURE_PLAN, employerBlockers } from '../lib/erasure'
 
 const env: Record<string, string> = {}
@@ -83,7 +87,47 @@ const check = (label: string, ok: boolean, detail?: string) => {
 const plannedNulls = (table: string) =>
   EMPLOYER_ERASURE_PLAN.find(r => r.table === table)?.nullColumns ?? []
 
+// ── THE SWEEP: WHAT A DEAD EARLIER RUN LEFT ──────────────────────────────────
+// This proof creates an ACTIVE advert, so a run killed between creating it and
+// erasing would leave a "Proof Chef" job on the live board. The sweep at the
+// start of every run removes it. Every marker carries the run stamp, and only
+// STALE runs are touched — never a sibling still going. See live-fixtures.ts.
+async function sweepStale(): Promise<boolean> {
+  const failures: string[] = []
+  let found = 0, removed = 0
+  const del = async (label: string, fn: () => PromiseLike<{ error: any }>) => {
+    found++; const e = await persist(fn); if (e) failures.push(`${label}: ${e}`); else { removed++; console.log(`  sweep removed: ${label}`) }
+  }
+  // Adverts first — the one leftover a candidate could see.
+  for (const j of (await rowsMatching(admin, 'jobs', 'id, job_reference', 'job_reference', 'PROOF-%', /^PROOF-(\d{13})$/)).filter(r => isStale(stampOf(r.job_reference)))) {
+    await del(`applications on ${j.job_reference}`, () => admin.from('job_applications').delete().eq('job_id', j.id))
+    await del(`advert ${j.job_reference}`, () => admin.from('jobs').delete().eq('id', j.id))
+  }
+  for (const p of (await rowsMatching(admin, 'employer_profiles', 'id, company_name', 'company_name', 'Erasure Proof Ltd %', /^Erasure Proof Ltd (\d{13})$/)).filter(r => isStale(stampOf(r.company_name)))) {
+    await del(`members of ${p.company_name}`, () => admin.from('employer_members').delete().eq('employer_id', p.id))
+    await del(`profile ${p.company_name}`, () => admin.from('employer_profiles').delete().eq('id', p.id))
+  }
+  for (const u of (await authUsersMatching(admin, /^proof@emperasure-proof-(\d{13})\.invalid$/)).filter(u => isStale(stampOf(u.email)))) {
+    found++; const e = await deleteAuthUser(admin, u.id); if (e) failures.push(`${u.email} login: ${e}`); else { removed++; console.log(`  sweep removed: login ${u.email}`) }
+  }
+  for (const x of (await rowsMatching(admin, 'fixture_accounts', 'user_id, label', 'label', 'Erasure Proof Ltd %', /^Erasure Proof Ltd (\d{13})$/)).filter(r => isStale(stampOf(r.label)))) {
+    await del(`fixture row ${x.label}`, () => admin.from('fixture_accounts').delete().eq('user_id', x.user_id))
+  }
+  for (const d of (await rowsMatching(admin, 'user_departures', 'id, email_domain', 'email_domain', 'emperasure-proof-%', /^emperasure-proof-(\d{13})\.invalid$/)).filter(r => isStale(stampOf(r.email_domain)))) {
+    await del(`departure ${d.email_domain}`, () => admin.from('user_departures').delete().eq('id', d.id))
+  }
+  console.log(sweepReport('employer-erasure fixtures', found, removed, failures))
+  const appLine = await sweepMarkedApplications(admin)
+  console.log(appLine)
+  return failures.length === 0 && !appLine.includes('COULD NOT REMOVE')
+}
+
 async function main() {
+  try {
+    if (!(await sweepStale())) check('the sweep removed every stale fixture', false)
+  } catch (e: any) {
+    check('the sweep could read and clean earlier fixtures', false, e?.message)
+  }
   const stamp = Date.now()
   // A PER-RUN DOMAIN, BECAUSE eraseAccount WRITES A user_departures ROW.
   // That row carries reason 'self_deleted', a FIXED zero uuid and the email
@@ -160,6 +204,7 @@ async function main() {
 
     const { data: app, error: aErr } = await admin.from('job_applications').insert({
       job_id: jobId, candidate_id: CANDIDATE, status: 'pending', employer_notes: NOTE,
+      job_title: appMarker(stamp),   // so a dead run's row can be swept by the next one
     }).select('id').single()
     if (aErr || !app) throw new Error('could not create the application: ' + aErr?.message)
     appId = app.id as string
@@ -230,29 +275,37 @@ async function main() {
     // ── TEARDOWN. Runs whatever happened above. ───────────────────────────
     // The application and the job are ours and outlive the erasure by design,
     // so they are the two things that MUST be cleaned up by hand.
-    if (appId) await admin.from('job_applications').delete().eq('id', appId).then(() => {}, () => {})
-    if (jobId) await admin.from('jobs').delete().eq('id', jobId).then(() => {}, () => {})
+    // Every delete retried and its failure REPORTED — these used to be
+    // `.then(() => {}, () => {})`, which swallowed them (live-fixtures.ts).
+    const failed: string[] = []
+    const run = async (label: string, fn: () => PromiseLike<{ error: any }>) => { const e = await persist(fn); if (e) failed.push(`${label}: ${e}`) }
+    if (appId) await run('application', () => admin.from('job_applications').delete().eq('id', appId!))
+    if (jobId) await run('advert', () => admin.from('jobs').delete().eq('id', jobId!))
     if (profileId) {
-      await admin.from('employer_members').delete().eq('employer_id', profileId).then(() => {}, () => {})
-      await admin.from('employer_profiles').delete().eq('id', profileId).then(() => {}, () => {})
+      await run('members', () => admin.from('employer_members').delete().eq('employer_id', profileId!))
+      await run('profile', () => admin.from('employer_profiles').delete().eq('id', profileId!))
     }
     // ONLY OUR OWN — keyed on the per-run domain, so a sibling proof's
     // audit row is never touched.
-    await admin.from('user_departures').delete()
+    await run('departure row', () => admin.from('user_departures').delete()
       .eq('reason', 'self_deleted').eq('email_domain', DOMAIN)
-      .eq('user_id', '00000000-0000-0000-0000-000000000000').then(() => {}, () => {})
-    if (userId) await admin.auth.admin.deleteUser(userId).catch(() => {})
+      .eq('user_id', '00000000-0000-0000-0000-000000000000'))
+    if (userId) { const e = await deleteAuthUser(admin, userId); if (e) failed.push('login: ' + e) }
+    check('teardown: every delete was accepted', failed.length === 0, failed.join('; ') || 'yes')
 
-    // And PROVE the teardown, rather than assuming it. An orphan advert left by
-    // a proof is exactly the mess this project keeps finding months later.
+    // And PROVE the teardown. Gone only when a read SUCCEEDED and found
+    // nothing — a failed read used to count as gone.
     if (jobId) {
-      const { data: leftover } = await admin.from('jobs').select('id').eq('id', jobId).maybeSingle()
-      check('teardown: the throwaway advert is gone', !leftover, leftover ? 'STILL THERE' : 'gone')
+      const state = await readGone(() => admin.from('jobs').select('id').eq('id', jobId!).maybeSingle())
+      check('teardown: the throwaway advert is gone', state === 'gone', state)
     }
     if (appId) {
-      const { data: leftover } = await admin.from('job_applications')
-        .select('id').eq('id', appId).maybeSingle()
-      check('teardown: the throwaway application is gone', !leftover, leftover ? 'STILL THERE' : 'gone')
+      const state = await readGone(() => admin.from('job_applications').select('id').eq('id', appId!).maybeSingle())
+      check('teardown: the throwaway application is gone', state === 'gone', state)
+    }
+    if (userId) {
+      const state = await authUserGone(admin, userId)
+      check('teardown: the throwaway login is gone', state === 'gone', state)
     }
     // THE FIXTURE ROW GOES BY CASCADE, AND THAT IS ASSERTED RATHER THAN
     // ASSUMED — a fixture_accounts row surviving its account would be a
@@ -260,17 +313,15 @@ async function main() {
     // this run's own user id, never a global count, so a concurrent sibling's
     // row cannot turn this red.
     if (userId) {
-      const { data: fxLeft } = await admin.from('fixture_accounts')
-        .select('user_id').eq('user_id', userId).maybeSingle()
-      check("teardown: the throwaway's fixture row went with the account",
-        !fxLeft, fxLeft ? 'STILL THERE' : 'gone')
+      const fxState = await readGone(() => admin.from('fixture_accounts')
+        .select('user_id').eq('user_id', userId!).maybeSingle())
+      check("teardown: the throwaway's fixture row went with the account", fxState === 'gone', fxState)
     }
     // THE ONE THIS PROOF NEVER CLEANED UP. Scoped to our domain, so it
     // counts our row and cannot see a concurrent sibling's.
-    const { count: depLeft } = await admin.from('user_departures')
-      .select('*', { count: 'exact', head: true })
-      .eq('reason', 'self_deleted').eq('email_domain', DOMAIN)
-    check("teardown: the proof's departure row is gone", (depLeft || 0) === 0, `${depLeft} left`)
+    const depState = await readGone(() => admin.from('user_departures').select('id')
+      .eq('reason', 'self_deleted').eq('email_domain', DOMAIN))
+    check("teardown: the proof's departure row is gone", depState === 'gone', depState)
   }
 
   console.log('')

@@ -19,7 +19,10 @@
 // application against Thrive Test Employer's existing filled advert. Counts
 // are compared before and after so "nothing was left behind" is a measurement.
 // Preview and production share one database, so this cleans up after itself
-// whatever the outcome — the teardown runs in `finally`.
+// whatever the outcome — the teardown runs in `finally`, retries every delete,
+// and only calls a row gone when a read SUCCEEDED and found nothing. A run that
+// dies outright is cleaned up by the next one: see scripts/lib/live-fixtures.ts,
+// which records the 8 Dec 2026 network drop that left two of these behind.
 //
 // SKIPS (exit 2) WITHOUT CREDENTIALS rather than failing, the same way
 // migrations:check does, so a machine without a service key does not turn a
@@ -31,6 +34,11 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { ERASURE_PLAN } from '../lib/erasure'
+import { persist, readGone, deleteAuthUser, authUserGone, authUsersMatching, stampOf, isStale, sweepReport, appMarker, sweepMarkedApplications } from './lib/live-fixtures'
+
+// THIS PROOF'S FIXTURE, AND ONLY IT. The sweep keys on this pattern and on the
+// run stamp inside it — never on a name a real person could have.
+const FIXTURE_EMAIL = /^pauldavies\.gbr\+erasure(\d{13})@gmail\.com$/
 
 const env: Record<string, string> = {}
 const envPath = path.join(process.cwd(), '.env.local')
@@ -63,7 +71,38 @@ function plannedNullColumns(table: string): string[] {
   return ERASURE_PLAN.find(r => r.table === table)?.nullColumns ?? []
 }
 
+/** Remove what a dead earlier run left: its application, profile, employees
+ *  row and login. Only fixtures older than STALE_AFTER_MS, so a sibling run
+ *  that is still going is never touched. */
+async function sweepStale() {
+  const stale = (await authUsersMatching(admin, FIXTURE_EMAIL)).filter(u => isStale(stampOf(u.email)))
+  const failures: string[] = []
+  let removed = 0
+  for (const u of stale) {
+    const steps = [
+      () => admin.from('job_applications').delete().eq('candidate_id', u.id),
+      () => admin.from('candidate_profiles').delete().eq('user_id', u.id),
+      () => admin.from('employees').delete().eq('user_id', u.id),
+    ]
+    let ok = true
+    for (const step of steps) { const e = await persist(step); if (e) { ok = false; failures.push(`${u.email}: ${e}`) } }
+    const e = await deleteAuthUser(admin, u.id)
+    if (e) { ok = false; failures.push(`${u.email} login: ${e}`) }
+    if (ok) { removed++; console.log(`  sweep removed: ${u.email}, its application, profile and employees row`) }
+  }
+  console.log(sweepReport('erasure fixtures', stale.length, removed, failures))
+  const appLine = await sweepMarkedApplications(admin)
+  console.log(appLine)
+  if (appLine.includes('COULD NOT REMOVE')) failures.push('marked applications')
+  return failures.length === 0
+}
+
 async function main() {
+  try {
+    if (!(await sweepStale())) check('the sweep removed every stale fixture', false)
+  } catch (e: any) {
+    check('the sweep could read and clean earlier fixtures', false, e?.message)
+  }
   const stamp = Date.now()
   const email = `pauldavies.gbr+erasure${stamp}@gmail.com`
   const NOTE = `Spoke to the candidate ${stamp}. Strong on pastry, free from the 3rd.`
@@ -84,6 +123,10 @@ async function main() {
     userId = made.user.id
     await admin.from('candidate_profiles').insert({
       user_id: userId, email, full_name: `Zz Erasurefixture${stamp}`, is_discoverable: false,
+      // Declared ours from the first moment, so every admin count leaves it
+      // out even in the seconds it exists — and for as long as a dead run
+      // leaves it before the next sweep.
+      is_test: true,
     })
 
     // Against one of the test employer's existing filled adverts — no new job
@@ -95,6 +138,9 @@ async function main() {
     const { data: app, error: aErr } = await admin.from('job_applications').insert({
       job_id: job.id, candidate_id: userId, status: 'pending',
       cover_letter: 'Fixture cover letter.', employer_notes: NOTE,
+      // The erasure nulls candidate_id; this marker survives it, so the next
+      // run's sweep can find this row even if this run dies after erasing.
+      job_title: appMarker(stamp),
     }).select('id').single()
     if (aErr) throw new Error('application insert: ' + aErr.message)
     appId = app.id
@@ -134,21 +180,24 @@ async function main() {
     console.error('\n  THREW: ' + e?.message)
     bad++
   } finally {
-    // Teardown runs whatever happened above.
-    if (appId) await admin.from('job_applications').delete().eq('id', appId).then(() => {}, () => {})
+    // Teardown runs whatever happened above. Every delete is retried and its
+    // failure REPORTED — the old `.then(() => {}, () => {})` swallowed them.
+    const failed: string[] = []
+    const run = async (label: string, fn: () => PromiseLike<{ error: any }>) => { const e = await persist(fn); if (e) failed.push(`${label}: ${e}`) }
+    if (appId) await run('application', () => admin.from('job_applications').delete().eq('id', appId!))
     if (userId) {
-      await admin.from('candidate_profiles').delete().eq('user_id', userId).then(() => {}, () => {})
-      await admin.from('employees').delete().eq('user_id', userId).then(() => {}, () => {})
-      await admin.auth.admin.deleteUser(userId).catch(() => {})
+      await run('profile', () => admin.from('candidate_profiles').delete().eq('user_id', userId!))
+      await run('employees', () => admin.from('employees').delete().eq('user_id', userId!))
+      const e = await deleteAuthUser(admin, userId)
+      if (e) failed.push('login: ' + e)
     }
-    const gone = appId
-      ? !(await admin.from('job_applications').select('id').eq('id', appId).maybeSingle()).data
-      : true
-    check('\n  cleanup: the fixture application is gone', gone)
-    const userGone = userId
-      ? !(await admin.auth.admin.getUserById(userId).catch(() => ({ data: null } as any)))?.data?.user
-      : true
-    check('  cleanup: the fixture candidate is gone', userGone)
+    check('\n  cleanup: every delete was accepted', failed.length === 0, failed.join('; ') || 'yes')
+    // GONE ONLY IF A READ SUCCEEDED AND FOUND NOTHING. A failed read used to
+    // count as gone, which is how a fixture survived a run that printed green.
+    const appState = appId ? await readGone(() => admin.from('job_applications').select('id').eq('id', appId!).maybeSingle()) : 'gone'
+    check('  cleanup: the fixture application is gone', appState === 'gone', appState)
+    const userState = userId ? await authUserGone(admin, userId) : 'gone'
+    check('  cleanup: the fixture candidate is gone', userState === 'gone', userState)
   }
 
   console.log('')
