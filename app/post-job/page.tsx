@@ -178,7 +178,6 @@ function PostJobContent() {
     shiftSchedule: '',
     experienceRequired: '',
     jobReference: '',
-    expiresAt: '',
     tags: new Set<string>(),
   })
 
@@ -638,7 +637,6 @@ function PostJobContent() {
           shiftSchedule: jobToEdit.shiftSchedule || '',
           experienceRequired: jobToEdit.experienceRequired || '',
           jobReference: jobToEdit.jobReference || '',
-          expiresAt: jobToEdit.expiresDate || '',
           tags,
           }
           if (!asCopy) return built
@@ -648,7 +646,6 @@ function PostJobContent() {
           return {
             ...built,
             jobReference: '',
-            expiresAt: '',
             company: prev.company || built.company,
             companyLogo: prev.companyLogo || built.companyLogo,
             companyWebsite: prev.companyWebsite || built.companyWebsite,
@@ -1384,7 +1381,6 @@ function PostJobContent() {
         workAuthorization: RIGHT_TO_WORK_VALUE(formData.requiresRightToWork),
         workLocationType: formData.workLocationType,
         postedDate: new Date().toISOString().split('T')[0],
-        expiresDate: formData.expiresAt || undefined,
         viewCount: 0,
         applicationCount: 0,
         status: 'active' as const,
@@ -2626,17 +2622,22 @@ function PostJobContent() {
               Requirements & Details
             </h2>
             )}
-            {/* These four had their emoji heading hidden with the rest, which
+            {/* These three had their emoji heading hidden with the rest, which
                 left them floating in step 3 with no card and no label — worse
-                than the heading was. The footer already says reference and
-                expiry are set automatically if left, so this says the same
-                thing where the fields are rather than only underneath them. */}
+                than the heading was. The footer already says the reference is
+                set automatically if left, so this says the same thing where the
+                fields are rather than only underneath them.
+
+                THE EXPIRY DATE FIELD IS GONE (8 Dec 2026, Paul's decision of
+                24 Aug, with the expiry cron). It wrote nothing on a new advert
+                and, on an edit, put a date in jobs.expires_at that nothing
+                acts on, so it promised an expiry that does not exist. */}
             {stepped && (
               <>
                 <h3 className={flow.extrasHeading}>Details, if you want them</h3>
                 <p className={flow.extrasBody} style={{ marginBottom: 18 }}>
-                  All four are optional. Leave the reference and the expiry date
-                  and we set them for you.
+                  All three are optional. Leave the reference and we set it for
+                  you.
                 </p>
               </>
             )}
@@ -2763,18 +2764,6 @@ function PostJobContent() {
                   placeholder="Auto-generated if left blank"
                   className={styles.input}
                   autoComplete="off"
-                />
-              </div>
-
-              <div className={styles.formGroup}>
-                <label className={styles.label} htmlFor="expiresAt">Expiry Date</label>
-                <input
-                  type="date"
-                  id="expiresAt"
-                  name="expiresAt"
-                  value={formData.expiresAt}
-                  onChange={handleChange}
-                  className={styles.input}
                 />
               </div>
             </div>
@@ -3048,7 +3037,6 @@ function PostJobContent() {
                   {formData.experienceRequired && <span>Experience: {formData.experienceRequired}</span>}
                   {formData.shiftSchedule && <span>Schedule: {formData.shiftSchedule}</span>}
                   {formData.jobReference && <span>Reference: {formData.jobReference}</span>}
-                  {formData.expiresAt && <span>Expires: {formData.expiresAt}</span>}
                   {formData.category && <span>Category: {categories.find(c => c.id === formData.category)?.label || formData.category}</span>}
                 </div>
               </div>

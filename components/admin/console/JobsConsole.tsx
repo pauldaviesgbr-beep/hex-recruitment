@@ -438,7 +438,7 @@ export default function JobsConsole() {
               </div>
               <div className={u.cards} data-testid="jobs-cards">
                 <div className={j.cardHead}>
-                  <label className={u.cardCb}><input type="checkbox" className={u.cb} checked={allOnPage} onChange={togglePage} aria-label="Select every advert on this page" /></label>
+                  <label className={u.cardCb}><input type="checkbox" className={u.cb} checked={allOnPage} ref={el => { if (el) el.indeterminate = someOnPage }} onChange={togglePage} aria-label="Select every advert on this page" /></label>
                   <span>{plural(data.total, 'advert')}</span>
                   <Dropdown right buttonClass={cx(c.b, c.bGh)} label={<>{(sp.get('sort') || 'posted') === 'posted' ? (sp.get('dir') === 'asc' ? 'Oldest' : 'Newest') : sp.get('sort') === 'applications' ? 'Most applications' : sp.get('sort') === 'notopened' ? 'Worst first' : 'Sorted'} <ChevronDown size={14} /></>}>{close => (<>
                     <button type="button" onClick={() => { close(); go({ sort: 'posted', dir: 'desc' }) }}>Newest</button>

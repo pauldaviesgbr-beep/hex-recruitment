@@ -324,7 +324,9 @@ check('post-job ?copy=: this employer\'s own ad only, a NEW advert (fresh refere
   return [
     /const copyId = searchParams\.get\('edit'\) \? null : searchParams\.get\('copy'\)/.test(pj),
     /\.eq\('id', copyId\)\.eq\('employer_id', ownerId\)/.test(pj),
-    /jobReference: '',\s*expiresAt: '',/.test(pj),
+    // a fresh reference, and no expiry ANYWHERE in the form: the Expiry Date field
+    // and its payload line were removed 8 Dec 2026 (adverts never expire)
+    /jobReference: '',\s*company: prev\.company/.test(pj) && !/expires(At|Date)/.test(pj),
     /if \(!stepped \|\| restored \|\| copyId\) return/.test(pj),
     /if \(asCopy\) setCopySource\(null\)/.test(pj),
     // a copy never switches the form into edit mode
