@@ -1,170 +1,26 @@
-.layout {
-  display: flex;
-  min-height: 100vh;
-}
+/* The admin gate's own screens. The menu, top bar and drawer moved to
+   components/admin/console (admin round 1, 7 Dec 2026). The old 56px icon
+   rail is replaced by a drawer that carries every link, shipped in the same
+   commit, so no page loses its way in. */
 
-/* Sidebar */
-.sidebar {
-  width: 240px;
-  background: #1e293b;
-  color: white;
-  display: flex;
-  flex-direction: column;
-  position: fixed;
-  top: 0;
-  left: 0;
-  bottom: 0;
-  z-index: 100;
-}
-
-.logo {
-  padding: 1.25rem 1.25rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.logoLink {
-  text-decoration: none;
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-}
-
-/* The mark only appears once the rail collapses (see the 768 block). */
-.logoMark {
-  display: none;
-  width: 26px;
-  height: 26px;
-}
-
-.logoText {
-  font-size: 1.5rem;
-  font-weight: 900;
-  color: #FFE500;
-  letter-spacing: 0.05em;
-}
-
-.logoSub {
-  font-size: 0.8rem;
-  color: rgba(255, 255, 255, 0.5);
-  font-weight: 500;
-}
-
-/* Navigation */
-.nav {
-  flex: 1;
-  padding: 0.5rem 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  overflow-y: auto;
-}
-
-.navItem {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  padding: 0.6rem 1.25rem;
-  color: rgba(255, 255, 255, 0.6);
-  text-decoration: none;
-  font-size: 0.85rem;
-  font-weight: 500;
-  transition: all 0.15s;
-  border-left: 3px solid transparent;
-}
-
-.navItem:hover {
-  color: white;
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.navItemActive {
-  color: white;
-  background: rgba(255, 229, 0, 0.08);
-  border-left-color: #FFE500;
-  font-weight: 600;
-}
-
-.navIcon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  flex-shrink: 0;
-}
-
-.navItemActive .navIcon {
-  color: #FFE500;
-}
-
-/* Sidebar footer */
-/* The duplicates count. Sits at the end of the row rather than beside the
-   label, so a two-digit number cannot push the label into wrapping. */
-.navBadge {
-  margin-left: auto;
-  min-width: 20px;
-  padding: 1px 6px;
-  border-radius: 99px;
-  background: #FFE500;
-  color: #0f172a;
-  font-size: 11.5px;
-  font-weight: 700;
-  line-height: 18px;
-  text-align: center;
-}
-
-.sidebarFooter {
-  padding: 1rem 1.25rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.backLink {
-  color: rgba(255, 255, 255, 0.5);
-  text-decoration: none;
-  font-size: 0.8rem;
-  transition: color 0.2s;
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.backLink:hover {
-  color: #FFE500;
-}
-
-/* Main content */
-.main {
-  flex: 1;
-  /* Flex items default to min-width:auto, which refuses to shrink below the
-     content's intrinsic width. A wide admin table then forces .main past the
-     viewport and its right edge (Actions column, Export button) gets clipped by
-     AdminTable's .wrapper{overflow:hidden}. min-width:0 lets .main shrink so the
-     table's own .tableContainer{overflow-x:auto} engages and the table scrolls
-     within the content area instead. Fixes every admin table (shared component). */
-  min-width: 0;
-  margin-left: 240px;
-  background: #f1f5f9;
-  min-height: 100vh;
-  padding: 2rem;
-}
-
-/* Loading screen */
 .loadingScreen {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   min-height: 100vh;
-  background: #1e293b;
-  color: rgba(255, 255, 255, 0.6);
+  background: #F7F8FA;
+  color: #64748B;
   gap: 1rem;
   font-size: 0.9rem;
+  padding: 24px;
 }
 
 .loadingSpinner {
-  width: 32px;
-  height: 32px;
-  border: 3px solid rgba(255, 229, 0, 0.2);
-  border-top-color: #FFE500;
+  width: 28px;
+  height: 28px;
+  border: 3px solid #E6E8EC;
+  border-top-color: #0F172A;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -173,58 +29,9 @@
   to { transform: rotate(360deg); }
 }
 
-/* Responsive */
-@media (max-width: 1024px) {
-  .sidebar {
-    width: 200px;
-  }
-  .main {
-    margin-left: 200px;
-  }
+.gateError { color: #B45309; text-align: center; max-width: 400px; line-height: 1.5; margin: 0 0 0.5rem; }
+.gateBtnPrimary, .gateBtn {
+  height: 34px; padding: 0 14px; border-radius: 8px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
 }
-
-@media (max-width: 768px) {
-  .sidebar {
-    width: 56px;
-    overflow: hidden;
-  }
-  .sidebar .logoSub,
-  .sidebar .navItem span:not(.navIcon) {
-    display: none;
-  }
-  .sidebar .backLink span {
-    display: none;
-  }
-  .sidebar .navItem {
-    justify-content: center;
-    padding: 0.65rem;
-  }
-  .sidebar .logo {
-    text-align: center;
-    padding: 1rem 0.5rem;
-  }
-  /* PHASE 5(a), 15 Aug 2026 — AND A NOTE FOR WHOEVER READS THE DESIGN
-     HANDOFF NEXT: THE 56px RAIL BELOW IS DELIBERATE. The handoff says
-     "a 56px aside holding 106px of wordmark can't be fixed by clipping —
-     remove it below 768" and proposes a Menu sheet instead. That was
-     written without knowing this collapse is designed: labels hide, items
-     centre, one-tap nav survives. The ONLY thing that ever clipped was the
-     WORDMARK, which now swaps for the 26px mark. Do not remove a working
-     navigation to fix a problem one glyph wide. If the designer still wants
-     the sheet after seeing the rail, it ships WITH its replacement in the
-     same commit — these twelve links exist nowhere else. */
-  .sidebar .logoText {
-    display: none;
-  }
-  .sidebar .logoMark {
-    display: block;
-    margin: 0 auto;
-  }
-  .sidebar .logoLink {
-    justify-content: center;
-  }
-  .main {
-    margin-left: 56px;
-    padding: 1rem;
-  }
-}
+.gateBtnPrimary { background: #0F172A; color: #fff; border: 0; }
+.gateBtn { background: #fff; color: #0F172A; border: 1px solid #E6E8EC; }

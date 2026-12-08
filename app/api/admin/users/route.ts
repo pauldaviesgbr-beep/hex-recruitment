@@ -1,391 +1,317 @@
 import { NextResponse } from 'next/server'
+import type { User } from '@supabase/supabase-js'
 import { verifyAdmin, createAdminClient } from '@/lib/admin'
-import { computeCompleteness, signupSource } from '@/lib/profileCompleteness'
+import { computeCompleteness } from '@/lib/profileCompleteness'
+import { providerLabel } from '@/lib/authProviders'
+import { fetchAll, listAllAuthUsers } from '@/lib/adminData'
+import { loadTestAccounts } from '@/lib/adminTestAccounts'
+import { isResponse, noSignInSinceSignup } from '@/lib/adminMetrics'
 
-const PAGE_SIZE = 20
+export const dynamic = 'force-dynamic'
 
-// The app stores the candidate role in user_metadata as 'employee' (and some
-// legacy rows have no role at all). Everything that isn't an employer is a
-// candidate — normalise here so the admin role filter and enrichment match.
-function normalizeRole(u: { user_metadata?: { role?: string } | null }): 'employer' | 'candidate' {
-  return u.user_metadata?.role === 'employer' ? 'employer' : 'candidate'
+// ADMIN USERS — ONE QUERY FOR THE LIST AND ITS VIEW COUNTS.
+//
+// Every account is loaded once, turned into a person, then:
+//   · the saved-view counts are taken from that set (before filters), and
+//   · the list is that same set narrowed by view, filters and search.
+// So "Candidates 142" and the rows Candidates shows can't disagree.
+//
+// ROLE COMES FROM WHICH PROFILE ROW EXISTS, never user_metadata.role, which a
+// user can rewrite themselves. An account with neither row (the erasure
+// tombstone) isn't a person and isn't listed.
+//
+// Test accounts are left out of every view except "Test accounts", which
+// exists so they can be found (and so actions can be tried on them, not on a
+// real person).
+
+const VIEWS = ['all', 'candidates', 'employers', 'nosignin', 'nocv', 'hidden', 'banned', 'test'] as const
+type View = typeof VIEWS[number]
+
+interface Person {
+  id: string
+  role: 'candidate' | 'employer'
+  name: string | null
+  email: string
+  jobTitle: string | null
+  location: string | null
+  completeness: number
+  hasCv: boolean
+  hasPhoto: boolean
+  applied: number
+  signupMethod: string
+  cameFrom: string | null
+  joined: string
+  lastSignIn: string | null
+  noSignInSinceSignup: boolean
+  discoverable: boolean | null
+  banned: boolean
+  test: boolean
+}
+
+const isBanned = (u: User) => !!u.banned_until && new Date(u.banned_until).getTime() > Date.now()
+
+
+async function loadPeople(db: ReturnType<typeof createAdminClient>): Promise<Person[]> {
+  const [users, test, cands, emps, cvs, apps] = await Promise.all([
+    listAllAuthUsers(db),
+    loadTestAccounts(db),
+    fetchAll<any>(db, 'candidate_profiles',
+      'user_id, full_name, email, phone, location, city, postcode, job_title, headline, bio, personal_bio, ' +
+      'years_experience, skills, cv_url, profile_picture_url, dashboard_photo_url, work_history, desired_salary, ' +
+      'salary_min, signup_source, is_discoverable'),
+    fetchAll<any>(db, 'employer_profiles',
+      'user_id, company_name, email, phone, location, industry, website, description, logo_url, signup_source, approval_status'),
+    fetchAll<{ user_id: string }>(db, 'candidate_cvs', 'user_id'),
+    fetchAll<{ candidate_id: string | null }>(db, 'job_applications', 'id, candidate_id'),
+  ])
+  const candBy = new Map(cands.map(c => [c.user_id, c]))
+  const empBy = new Map(emps.map(e => [e.user_id, e]))
+  const cvSet = new Set(cvs.map(c => c.user_id))
+  const appCount = new Map<string, number>()
+  apps.forEach(a => { if (a.candidate_id) appCount.set(a.candidate_id, (appCount.get(a.candidate_id) || 0) + 1) })
+
+  const people: Person[] = []
+  for (const u of users) {
+    const emp = empBy.get(u.id)
+    const cand = candBy.get(u.id)
+    if (!emp && !cand) continue // not a person: the tombstone, or a half-made signup
+    const base = {
+      id: u.id,
+      email: u.email || '',
+      signupMethod: providerLabel(u),
+      joined: u.created_at,
+      lastSignIn: u.last_sign_in_at || null,
+      noSignInSinceSignup: noSignInSinceSignup(u),
+      banned: isBanned(u),
+      test: test.has(u.id),
+    }
+    if (emp) {
+      people.push({
+        ...base, role: 'employer',
+        name: emp.company_name || null,
+        jobTitle: null,
+        location: emp.location || null,
+        completeness: computeCompleteness(emp, 'employer').percent,
+        hasCv: false, hasPhoto: !!emp.logo_url,
+        applied: 0,
+        cameFrom: emp.signup_source && emp.signup_source !== 'unknown' ? emp.signup_source : null,
+        discoverable: null,
+      })
+    } else {
+      const comp = computeCompleteness(cand, 'candidate')
+      people.push({
+        ...base, role: 'candidate',
+        name: cand.full_name || null,
+        jobTitle: cand.job_title || cand.headline || null,
+        location: cand.location || cand.city || null,
+        completeness: comp.percent,
+        hasCv: !!cand.cv_url || cvSet.has(u.id),
+        hasPhoto: !!(cand.profile_picture_url || cand.dashboard_photo_url),
+        applied: appCount.get(u.id) || 0,
+        cameFrom: cand.signup_source && cand.signup_source !== 'unknown' ? cand.signup_source : null,
+        discoverable: cand.is_discoverable !== false,
+      })
+    }
+  }
+  return people
+}
+
+const inView = (p: Person, v: View): boolean => {
+  if (v === 'test') return p.test
+  if (p.test) return false
+  switch (v) {
+    case 'all': return true
+    case 'candidates': return p.role === 'candidate'
+    case 'employers': return p.role === 'employer'
+    case 'nosignin': return p.role === 'candidate' && p.noSignInSinceSignup
+    case 'nocv': return p.role === 'candidate' && !p.hasCv
+    case 'hidden': return p.role === 'candidate' && p.discoverable === false
+    case 'banned': return p.banned
+  }
 }
 
 export async function GET(req: Request) {
   const { authorized, token } = await verifyAdmin(req)
-  if (!authorized) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
-  }
-
-  const { searchParams } = new URL(req.url)
-  const userId = searchParams.get('userId')
-  const page = parseInt(searchParams.get('page') || '1')
-  const search = searchParams.get('search') || ''
-  const role = searchParams.get('role') || 'all'
-  // 'active' (default) hides rejected employers, 'rejected' shows only those,
-  // 'all' shows everything. Rejected accounts still EXIST and can still sign
-  // in, so they are hidden rather than removed — and there has to be a way
-  // back to them, or a rejection could never be undone.
-  const approval = searchParams.get('approval') || 'active'
-  const sort = searchParams.get('sort') || 'created_at'
-  const dir = (searchParams.get('dir') || 'desc') as 'asc' | 'desc'
-
+  if (!authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
+  const sp = new URL(req.url).searchParams
   const db = createAdminClient(token)
 
-  // Single user detail
-  if (userId) {
-    try {
-      // Get auth user first for metadata
-      const { data: { user: authUser } } = await db.auth.admin.getUserById(userId)
-      if (!authUser) {
-        return NextResponse.json({ error: 'User not found' }, { status: 404 })
-      }
+  const userId = sp.get('userId')
+  if (userId) return detail(db, userId)
 
-      const userRole = normalizeRole(authUser)
-
-      if (userRole === 'candidate') {
-        const { data: candidate } = await db
-          .from('candidate_profiles')
-          .select('*')
-          .eq('user_id', userId)
-          .maybeSingle()
-
-        const { count: appCount } = await db
-          .from('job_applications')
-          .select('*', { count: 'exact', head: true })
-          .eq('candidate_id', userId)
-
-        const { count: msgCount } = await db
-          .from('messages')
-          .select('*', { count: 'exact', head: true })
-          .eq('sender_id', userId)
-
-        return NextResponse.json({
-          user: {
-            user_id: userId,
-            email: authUser.email,
-            full_name: candidate?.full_name || authUser.user_metadata?.full_name || null,
-            phone: candidate?.phone || null,
-            location: candidate?.location || null,
-            job_title: candidate?.job_title || null,
-            skills: candidate?.skills || null,
-            cv_url: candidate?.cv_url || null,
-            created_at: authUser.created_at,
-            ...(candidate || {}),
-            role: 'candidate',
-            // AFTER the spread: a future candidate_profiles column called
-            // 'banned' must not be able to overwrite the auth fact.
-            banned: Boolean(authUser.banned_until),
-            application_count: appCount || 0,
-            message_count: msgCount || 0,
-            signup_source: signupSource(authUser, candidate),
-            completeness: computeCompleteness(candidate, 'candidate'),
-          },
-        })
-      }
-
-      // Employer
-      const { data: employer } = await db
-        .from('employer_profiles')
-        .select('*')
-        .eq('user_id', userId)
-        .maybeSingle()
-
-      const [subsResult, jobsResult, msgResult, reviewResult] = await Promise.all([
-        db.from('employer_subscriptions').select('*').eq('user_id', userId).maybeSingle(),
-        db.from('jobs').select('*', { count: 'exact', head: true }).eq('employer_id', userId),
-        db.from('messages').select('*', { count: 'exact', head: true }).eq('sender_id', userId),
-        db.from('company_reviews').select('*', { count: 'exact', head: true }).eq(
-          'company_name',
-          employer?.company_name || authUser.user_metadata?.company_name || '__none__'
-        ),
-      ])
-
-      return NextResponse.json({
-        user: {
-          user_id: userId,
-          email: authUser.email,
-          company_name: employer?.company_name || authUser.user_metadata?.company_name || null,
-          phone: employer?.phone || null,
-          location: employer?.location || null,
-          industry: employer?.industry || null,
-          website: employer?.website || null,
-          description: employer?.description || null,
-          logo_url: employer?.logo_url || null,
-          created_at: authUser.created_at,
-          ...(employer || {}),
-          role: 'employer',
-          banned: Boolean(authUser.banned_until),
-          subscription: subsResult?.data || null,
-          job_count: jobsResult.count || 0,
-          message_count: msgResult.count || 0,
-          review_count: reviewResult.count || 0,
-          signup_source: signupSource(authUser, employer),
-          completeness: computeCompleteness(employer, 'employer'),
-        },
-      })
-    } catch (error: any) {
-      console.error('[Admin User Detail]', error.message)
-      return NextResponse.json({ error: 'Failed to fetch user' }, { status: 500 })
-    }
-  }
-
-  // User list — use auth.admin.listUsers to get ALL users including those without profiles
   try {
-    // Fetch all auth users (paginated by Supabase in batches of 1000)
-    const { data: authResult, error: authError } = await db.auth.admin.listUsers({
-      page: 1,
-      perPage: 1000,
-    })
-    if (authError) {
-      console.error('[Admin Users] Auth listUsers error:', authError.message)
-      return NextResponse.json({ error: 'Failed to list users' }, { status: 500 })
-    }
+    const people = await loadPeople(db)
+    const view = (VIEWS as readonly string[]).includes(sp.get('view') || '') ? sp.get('view') as View : 'all'
+    const counts = Object.fromEntries(VIEWS.map(v => [v, people.filter(p => inView(p, v)).length])) as Record<View, number>
 
-    const authUsers = authResult?.users || []
+    const q = (sp.get('q') || '').trim().toLowerCase()
+    const cv = sp.get('cv')            // yes | no
+    const source = sp.get('source')    // a source name, or 'none'
+    const joined = sp.get('joined')    // 7d | 30d | 90d
+    const status = sp.get('status')    // active | hidden | banned
+    const joinedSince = joined && /^\d+d$/.test(joined)
+      ? new Date(Date.now() - parseInt(joined) * 86400000).toISOString() : null
 
-    // Filter by role (normalised: 'employee'/legacy null both count as candidate)
-    // Which accounts have been rejected. Fetched BEFORE the filter, because
-    // approval_status lives on employer_profiles and the enrichment below only
-    // looks up the users that survive filtering — so it cannot be the source
-    // for a filter that runs first.
-    const { data: rejectedRows } = await db
-      .from('employer_profiles')
-      .select('user_id')
-      .eq('approval_status', 'rejected')
-    const rejectedIds = new Set((rejectedRows || []).map((r: any) => r.user_id))
+    let rows = people.filter(p => inView(p, view))
+    if (q) rows = rows.filter(p => (p.name || '').toLowerCase().includes(q) || p.email.toLowerCase().includes(q))
+    if (cv === 'yes') rows = rows.filter(p => p.role === 'candidate' && p.hasCv)
+    if (cv === 'no') rows = rows.filter(p => p.role === 'candidate' && !p.hasCv)
+    if (source === 'none') rows = rows.filter(p => !p.cameFrom)
+    else if (source) rows = rows.filter(p => (p.cameFrom || '').toLowerCase() === source.toLowerCase())
+    if (joinedSince) rows = rows.filter(p => p.joined >= joinedSince)
+    if (status === 'banned') rows = rows.filter(p => p.banned)
+    if (status === 'hidden') rows = rows.filter(p => p.discoverable === false && !p.banned)
+    if (status === 'active') rows = rows.filter(p => p.discoverable !== false && !p.banned)
 
-    let filtered = authUsers.filter(u => role === 'all' || normalizeRole(u) === role)
-
-    // How many the default view is holding back. Reported to the page so it can
-    // SAY it is hiding them — a list quietly shorter than the account count is
-    // the same fault as a number with no claim behind it.
-    const rejectedInScope = filtered.filter(u => rejectedIds.has(u.id)).length
-
-    if (approval === 'active') filtered = filtered.filter(u => !rejectedIds.has(u.id))
-    else if (approval === 'rejected') filtered = filtered.filter(u => rejectedIds.has(u.id))
-
-    // Filter by search
-    if (search) {
-      const q = search.toLowerCase()
-      filtered = filtered.filter(u => {
-        const email = (u.email || '').toLowerCase()
-        const name = (u.user_metadata?.full_name || u.user_metadata?.company_name || '').toLowerCase()
-        return email.includes(q) || name.includes(q)
-      })
-    }
-
-    // Fetch profile data for enrichment
-    const candidateIds = filtered
-      .filter(u => normalizeRole(u) === 'candidate')
-      .map(u => u.id)
-    const employerIds = filtered
-      .filter(u => normalizeRole(u) === 'employer')
-      .map(u => u.id)
-
-    // Parallel profile + subscription + activity lookups. The profile selects
-    // pull every field the completeness score and the CV/photo flags need.
-    const [candResult, empResult, subsResult, appRows, jobRows] = await Promise.all([
-      candidateIds.length > 0
-        ? db.from('candidate_profiles').select(
-            'user_id, full_name, email, phone, location, city, postcode, job_title, headline, ' +
-            'bio, personal_bio, years_experience, skills, cv_url, profile_picture_url, ' +
-            'dashboard_photo_url, work_history, desired_salary, salary_min, signup_source, utm_source'
-          ).in('user_id', candidateIds)
-        : { data: [] },
-      employerIds.length > 0
-        // approval_status and contact_name are the two the list could not see.
-        // Without approval_status a REJECTED employer renders identically to an
-        // approved one, which is how a rejection can be made and then leave no
-        // trace on the page you would go to in order to check it.
-        ? db.from('employer_profiles').select(
-            'user_id, company_name, contact_name, approval_status, email, phone, location, industry, website, description, logo_url'
-          ).in('user_id', employerIds)
-        : { data: [] },
-      employerIds.length > 0
-        ? db.from('employer_subscriptions').select('user_id, subscription_tier, subscription_status').in('user_id', employerIds)
-        : { data: [] },
-      candidateIds.length > 0
-        ? db.from('job_applications').select('candidate_id').in('candidate_id', candidateIds)
-        : { data: [] },
-      employerIds.length > 0
-        ? db.from('jobs').select('employer_id').in('employer_id', employerIds)
-        : { data: [] },
-    ])
-
-    // Tally activity counts in-memory (avoids one count query per user).
-    const appCountMap: Record<string, number> = {}
-    ;((appRows as any).data || []).forEach((r: any) => { appCountMap[r.candidate_id] = (appCountMap[r.candidate_id] || 0) + 1 })
-    const jobCountMap: Record<string, number> = {}
-    ;((jobRows as any).data || []).forEach((r: any) => { jobCountMap[r.employer_id] = (jobCountMap[r.employer_id] || 0) + 1 })
-
-    // Build lookup maps
-    const candidateMap: Record<string, any> = {}
-    ;((candResult as any).data || []).forEach((c: any) => { candidateMap[c.user_id] = c })
-
-    const employerMap: Record<string, any> = {}
-    ;((empResult as any).data || []).forEach((e: any) => { employerMap[e.user_id] = e })
-
-    const subsMap: Record<string, { tier: string; status: string }> = {}
-    ;((subsResult as any).data || []).forEach((s: any) => {
-      subsMap[s.user_id] = { tier: s.subscription_tier || 'none', status: s.subscription_status }
+    const sort = sp.get('sort') || 'joined'
+    const dir = sp.get('dir') === 'asc' ? 1 : -1
+    rows.sort((a, b) => {
+      const cmp = sort === 'name' ? (a.name || '').localeCompare(b.name || '')
+        : sort === 'applied' ? a.applied - b.applied
+        : sort === 'profile' ? a.completeness - b.completeness
+        : a.joined.localeCompare(b.joined)
+      return cmp * dir
     })
 
-    // Build user list
-    const users = filtered.map(u => {
-      const userRole = normalizeRole(u)
-
-      if (userRole === 'candidate') {
-        const profile = candidateMap[u.id]
-        const comp = computeCompleteness(profile, 'candidate')
-        return {
-          id: u.id,
-          name: profile?.full_name || u.user_metadata?.full_name || 'N/A',
-          email: profile?.email || u.email || '',
-          role: 'candidate' as const,
-          joined: u.created_at,
-          location: profile?.location || '',
-          phone: profile?.phone || '',
-          job_title: profile?.job_title || '',
-          tier: null,
-          status: u.banned_until ? 'suspended' : 'active',
-          completeness: comp.percent,
-          has_cv: comp.signals.find(s => s.key === 'cv')?.filled || false,
-          has_photo: comp.signals.find(s => s.key === 'photo')?.filled || false,
-          activity_count: appCountMap[u.id] || 0,
-          signup_source: signupSource(u, profile),
-        }
-      }
-
-      // Employer
-      const profile = employerMap[u.id]
-      const sub = subsMap[u.id]
-      const comp = computeCompleteness(profile, 'employer')
-      return {
-        id: u.id,
-        name: profile?.company_name || u.user_metadata?.company_name || 'N/A',
-        email: profile?.email || u.email || '',
-        role: 'employer' as const,
-        joined: u.created_at,
-        location: profile?.location || u.user_metadata?.city || '',
-        phone: profile?.phone || '',
-        industry: profile?.industry || '',
-        contact_name: profile?.contact_name || '',
-        // NULLABLE ON PURPOSE. null means "no employer row", which is not the
-        // same as pending — and the page must be able to tell those apart
-        // rather than defaulting one into the other.
-        approval_status: (profile?.approval_status as string | null) ?? null,
-        tier: sub?.tier || null,
-        sub_status: sub?.status || 'inactive',
-        status: u.banned_until ? 'suspended' : 'active',
-        completeness: comp.percent,
-        has_cv: false,
-        has_photo: false,
-        activity_count: jobCountMap[u.id] || 0,
-        signup_source: signupSource(u, profile),
-      }
-    })
-
-    // Sort — numeric for the completeness / activity columns, string otherwise.
-    users.sort((a, b) => {
-      let cmp: number
-      if (sort === 'completeness') {
-        cmp = (a.completeness || 0) - (b.completeness || 0)
-      } else if (sort === 'activity_count') {
-        cmp = (a.activity_count || 0) - (b.activity_count || 0)
-      } else {
-        let aVal: string, bVal: string
-        if (sort === 'name') { aVal = a.name; bVal = b.name }
-        else if (sort === 'email') { aVal = a.email; bVal = b.email }
-        else { aVal = a.joined || ''; bVal = b.joined || '' }
-        cmp = String(aVal || '').localeCompare(String(bVal || ''))
-      }
-      return dir === 'asc' ? cmp : -cmp
-    })
-
-    const totalCount = users.length
-    const from = (page - 1) * PAGE_SIZE
-    const paginated = users.slice(from, from + PAGE_SIZE)
-
+    const all = sp.get('all') === '1' // export / select-all: every matching row
+    const perPage = 25
+    const page = Math.max(1, parseInt(sp.get('page') || '1') || 1)
+    const totalPages = Math.max(1, Math.ceil(rows.length / perPage))
+    const sources = Array.from(new Set(people.filter(p => !p.test && p.cameFrom).map(p => p.cameFrom as string))).sort()
     return NextResponse.json({
-      users: paginated,
-      total: totalCount,
-      page,
-      totalPages: Math.ceil(totalCount / PAGE_SIZE),
-      // So the page can SAY it is holding rows back. A list quietly shorter
-      // than the account count is a number with no claim behind it.
-      rejectedHidden: approval === 'active' ? rejectedInScope : 0,
-      approval,
+      rows: all ? rows : rows.slice((page - 1) * perPage, page * perPage),
+      total: rows.length,
+      page: Math.min(page, totalPages),
+      totalPages,
+      perPage,
+      counts,
+      sources,
     })
-  } catch (error: any) {
-    console.error('[Admin Users]', error.message)
-    return NextResponse.json({ error: 'Failed to fetch users' }, { status: 500 })
+  } catch (e: any) {
+    console.error('[admin/users]', e?.message)
+    return NextResponse.json({ error: 'The list could not be read' }, { status: 500 })
+  }
+}
+
+async function detail(db: ReturnType<typeof createAdminClient>, userId: string) {
+  try {
+    const { data: { user } } = await db.auth.admin.getUserById(userId)
+    if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 })
+    const [{ data: emp }, { data: cand }, test] = await Promise.all([
+      db.from('employer_profiles').select('*').eq('user_id', userId).maybeSingle(),
+      db.from('candidate_profiles').select('*').eq('user_id', userId).maybeSingle(),
+      loadTestAccounts(db),
+    ])
+    if (!emp && !cand) return NextResponse.json({ error: 'Not a person account' }, { status: 404 })
+    const role: 'candidate' | 'employer' = emp ? 'employer' : 'candidate'
+    const profile = emp || cand
+
+    const [apps, msgs, cvRow] = await Promise.all([
+      role === 'candidate'
+        ? db.from('job_applications').select('id, job_id, status, viewed_at, applied_at, job_title, company').eq('candidate_id', userId).order('applied_at', { ascending: false })
+        : db.from('jobs').select('id, title, status, posted_at').eq('employer_id', userId).order('posted_at', { ascending: false }),
+      db.from('messages').select('id', { count: 'exact', head: true }).eq('sender_id', userId),
+      role === 'candidate' ? db.from('candidate_cvs').select('user_id').eq('user_id', userId).limit(1) : Promise.resolve({ data: null }),
+    ])
+    const comp = computeCompleteness(profile, role)
+    const appRows = (apps.data || []) as any[]
+    return NextResponse.json({
+      person: {
+        id: userId,
+        role,
+        test: test.has(userId),
+        name: role === 'employer' ? emp?.company_name || null : cand?.full_name || null,
+        email: user.email || '',
+        phone: profile?.phone || null,
+        location: profile?.location || (role === 'candidate' ? cand?.city : null) || null,
+        jobTitle: role === 'candidate' ? cand?.job_title || cand?.headline || null : null,
+        joined: user.created_at,
+        lastSignIn: user.last_sign_in_at || null,
+        noSignInSinceSignup: noSignInSinceSignup(user),
+        banned: isBanned(user),
+        discoverable: role === 'candidate' ? cand?.is_discoverable !== false : null,
+        signupMethod: providerLabel(user),
+        cameFrom: profile?.signup_source && profile.signup_source !== 'unknown' ? profile.signup_source : null,
+        completeness: comp.percent,
+        missing: comp.signals.filter(s => !s.filled).map(s => s.label),
+        cvUrl: role === 'candidate' ? cand?.cv_url || null : null,
+        hasCv: role === 'candidate' ? !!cand?.cv_url || ((cvRow as any).data || []).length > 0 : false,
+        applications: role === 'candidate' ? appRows.map(a => ({
+          id: a.id, title: a.job_title, company: a.company, status: a.status, appliedAt: a.applied_at, heardBack: isResponse(a),
+        })) : [],
+        heardBack: role === 'candidate' ? appRows.filter(isResponse).length : null,
+        jobs: role === 'employer' ? appRows.map(j => ({ id: j.id, title: j.title, status: j.status, postedAt: j.posted_at })) : [],
+        messagesSent: msgs.count || 0,
+      },
+    })
+  } catch (e: any) {
+    console.error('[admin/users detail]', e?.message)
+    return NextResponse.json({ error: 'Could not read this person' }, { status: 500 })
   }
 }
 
 export async function POST(req: Request) {
   const { authorized, token } = await verifyAdmin(req)
-  if (!authorized) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
-  }
-
-  const body = await req.json()
-  const { action, userId, userIds } = body
+  if (!authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
+  const body = await req.json().catch(() => ({}))
   const db = createAdminClient(token)
+  const ids: string[] = Array.isArray(body.userIds) ? body.userIds.filter((x: unknown) => typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x)) : []
 
   try {
-    switch (action) {
-      case 'suspend': {
-        const { error } = await db.auth.admin.updateUserById(userId, {
-          ban_duration: '876000h',
-        })
+    switch (body.action) {
+      // BAN — one person at a time, from the panel, behind a confirm. There is
+      // deliberately no bulk ban. Reversible: unban clears it.
+      case 'ban':
+      case 'unban': {
+        const id = String(body.userId || '')
+        if (!/^[0-9a-f-]{36}$/.test(id)) return NextResponse.json({ error: 'Bad user id' }, { status: 400 })
+        const { error } = await db.auth.admin.updateUserById(id, { ban_duration: body.action === 'ban' ? '876000h' : 'none' })
         if (error) throw error
-        return NextResponse.json({ success: true, message: 'User suspended' })
+        return NextResponse.json({ ok: true })
       }
-      case 'unsuspend': {
-        const { error } = await db.auth.admin.updateUserById(userId, {
-          ban_duration: 'none',
-        })
-        if (error) throw error
-        return NextResponse.json({ success: true, message: 'User unsuspended' })
-      }
-      // DELETE REFUSES, AND SAYS WHY.
-      //
-      // `deleteUser` removes exactly one row — the auth user. There is not a
-      // single foreign key from public to auth.users, so nothing cascades:
-      // 43 user-id columns across 40 tables keep pointing at an id that no
-      // longer exists. The profile, the CV, applications, messages,
-      // interviews and offers all survive the "deletion".
-      //
-      // And they survive INVISIBLY, because the admin list is built from
-      // auth.users — the moment the auth row goes, the orphans drop off every
-      // page that could have shown you them.
-      //
-      // Refusing here rather than only removing the buttons: a live endpoint
-      // that quietly orphans a person's data is a trap for whoever wires a
-      // button back up. Erasure is a script that enumerates the dependants
-      // and counts them before and after, the way the account census did.
-      case 'delete':
-      case 'bulk_delete': {
-        return NextResponse.json({
-          error:
-            'Deleting from here is disabled. It would remove only the auth user and orphan ' +
-            'the profile, CV, applications and messages across 40 tables, invisibly. ' +
-            'Use Ban to stop access (reversible), or run a proper erasure script.',
-        }, { status: 400 })
-      }
-      case 'bulk_suspend': {
-        const ids = userIds || []
-        for (const id of ids) {
-          await db.auth.admin.updateUserById(id, { ban_duration: '876000h' })
+
+      // HIDE FROM EMPLOYERS. Writes candidate_profiles.is_discoverable = false
+      // and returns each person's PREVIOUS value, so Undo can write exactly
+      // that back. Employers have no such switch and are skipped, by name.
+      // Sends nothing: no email, no notification, and no trigger exists on
+      // the table.
+      case 'hide': {
+        if (!ids.length) return NextResponse.json({ error: 'Nobody selected' }, { status: 400 })
+        const { data: rows, error: readErr } = await db.from('candidate_profiles').select('user_id, is_discoverable').in('user_id', ids)
+        if (readErr) throw readErr
+        const previous = (rows || []).map(r => ({ id: r.user_id as string, was: r.is_discoverable !== false }))
+        const skipped = ids.filter(id => !previous.some(p => p.id === id))
+        const toHide = previous.filter(p => p.was).map(p => p.id)
+        if (toHide.length) {
+          const { error } = await db.from('candidate_profiles').update({ is_discoverable: false }).in('user_id', toHide)
+          if (error) throw error
         }
-        return NextResponse.json({ success: true, message: `${ids.length} users suspended` })
+        return NextResponse.json({ ok: true, previous, skipped })
       }
+
+      // UNDO HIDE — writes back each person's own previous value, nothing else.
+      case 'restore_visibility': {
+        const prev: { id: string; was: boolean }[] = Array.isArray(body.previous) ? body.previous : []
+        for (const val of [true, false]) {
+          const group = prev.filter(p => p.was === val && /^[0-9a-f-]{36}$/.test(p.id)).map(p => p.id)
+          if (!group.length) continue
+          const { error } = await db.from('candidate_profiles').update({ is_discoverable: val }).in('user_id', group)
+          if (error) throw error
+        }
+        return NextResponse.json({ ok: true })
+      }
+
+      // Deleting from here stays disabled: it would remove the auth user and
+      // orphan the person's data. Erasure is its own audited path.
+      case 'delete':
+      case 'bulk_delete':
+        return NextResponse.json({ error: 'Deleting from here is disabled. Use Ban to stop access (reversible), or the erasure path.' }, { status: 400 })
+
       default:
-        return NextResponse.json({ error: `Unknown action: ${action}` }, { status: 400 })
+        return NextResponse.json({ error: `Unknown action: ${body.action}` }, { status: 400 })
     }
-  } catch (error: any) {
-    console.error('[Admin Users Action]', error.message)
-    return NextResponse.json({ error: error.message || 'Action failed' }, { status: 500 })
+  } catch (e: any) {
+    console.error('[admin/users action]', e?.message)
+    return NextResponse.json({ error: 'The action failed. Nothing was confirmed as changed.' }, { status: 500 })
   }
 }

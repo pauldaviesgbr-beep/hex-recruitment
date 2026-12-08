@@ -18,17 +18,21 @@ export async function GET(req: Request) {
       .from('waitlist')
       .select('id, name, company, email, type, created_at')
       .order('created_at', { ascending: false }),
-    supabase
-      .from('employer_subscriptions')
-      .select('*', { count: 'exact', head: true })
-      .eq('subscription_tier', 'free'),
+    // ONE RULE FOR FOUNDING SEATS (7 Dec 2026): approved employers, test
+    // accounts left out. The same count_founding_spots_claimed() the public
+    // homepage and the Overview tile read. This used to count free
+    // subscription rows, test accounts included, and said 13 where Overview said 11.
+    supabase.rpc('count_founding_spots_claimed'),
   ])
 
   if (waitlistResult.error) {
     return NextResponse.json({ error: 'Failed to fetch waitlist' }, { status: 500 })
   }
 
-  const freeSpotsClaimed = spotsResult.count ?? 0
+  if (spotsResult.error) {
+    return NextResponse.json({ error: 'Failed to count founding seats' }, { status: 500 })
+  }
+  const freeSpotsClaimed = Number(spotsResult.data) || 0
 
   return NextResponse.json({
     entries: waitlistResult.data || [],

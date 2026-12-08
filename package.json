@@ -83,6 +83,8 @@
     "swiftdecl:prove": "node scripts/prove-swift-declarations.mjs",
     "ogtype:prove": "npx tsx scripts/prove-og-content-type.ts",
     "insights:prove": "npx tsx scripts/prove-insights-overview.ts",
+    "adminmetrics:prove": "npx tsx scripts/prove-admin-metrics.ts",
+    "nopreviewadmin:prove": "node scripts/prove-no-preview-admin.mjs",
     "salaryqualifier:prove": "npx tsx scripts/prove-salary-qualifier.ts",
     "signedimage:prove": "node scripts/prove-signed-image-fallback.mjs",
     "icons:generate": "node scripts/generate-ios-icons.mjs",

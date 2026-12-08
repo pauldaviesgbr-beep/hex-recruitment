@@ -72,6 +72,13 @@ export default function AdminSettingsPage() {
         subtitle="Read-only. Sectors, tags and featured jobs are derived from the live rows, not configured here."
       />
 
+      {/* Subscriptions left the menu in admin round 1; the page still exists. */}
+      <div className={styles.card} data-testid="settings-subscriptions">
+        <h2 className={styles.cardTitle}>Subscriptions</h2>
+        <p className={styles.cardDesc}>Billing is off until at least Nov 2027. The page is kept for when it comes back.</p>
+        <a href="/admin/subscriptions" className={styles.subsLink}>Open Subscriptions</a>
+      </div>
+
       {/* Admin Users */}
       <div className={styles.card}>
         <h2 className={styles.cardTitle}>Admin Users</h2>

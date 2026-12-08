@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import { verifyAdmin, createAdminClient } from '@/lib/admin'
+import { loadCore } from '@/lib/adminData'
+import { QUEUE_SINCE, realApplications, unopenedSinceOct } from '@/lib/adminMetrics'
 
 // Admin queries live data — must not be statically prerendered.
 export const dynamic = 'force-dynamic'
@@ -22,6 +24,43 @@ export async function GET(req: Request) {
   const db = createAdminClient(token)
   const from = (page - 1) * PAGE_SIZE
   const to = from + PAGE_SIZE - 1
+
+  // THE OVERVIEW'S QUEUE, AS A LIST. "Applications no employer has opened
+  // since 1 Oct, test accounts left out" — the same unopenedSinceOct() call
+  // that produces the queue's number and the menu badge, so the three agree.
+  if (searchParams.get('filter') === 'unopened-since-oct') {
+    try {
+      const core = await loadCore(db)
+      const rows = unopenedSinceOct(realApplications(core.apps, core.jobsById, core.test.has))
+      const pageRows = rows.slice(from, to + 1)
+      const ids = pageRows.map(a => a.id)
+      const { data: detail, error } = ids.length
+        ? await db.from('job_applications').select('id, job_id, candidate_id, status, applied_at, cover_letter, job_title, company').in('id', ids)
+        : { data: [], error: null }
+      if (error) throw error
+      const byId = new Map((detail || []).map(d => [d.id, d]))
+      const candIds = Array.from(new Set(pageRows.map(a => a.candidate_id).filter(Boolean))) as string[]
+      const { data: cands } = candIds.length
+        ? await db.from('candidate_profiles').select('user_id, full_name, email').in('user_id', candIds)
+        : { data: [] as any[] }
+      const candBy = new Map((cands || []).map(c => [c.user_id, c]))
+      return NextResponse.json({
+        applications: pageRows.map(a => {
+          const d: any = byId.get(a.id) || a
+          const c: any = a.candidate_id ? candBy.get(a.candidate_id) : null
+          return { ...d, candidate_name: c?.full_name || null, candidate_email: c?.email || '' }
+        }),
+        total: rows.length,
+        page,
+        totalPages: Math.max(1, Math.ceil(rows.length / PAGE_SIZE)),
+        filter: 'unopened-since-oct',
+        since: QUEUE_SINCE,
+      })
+    } catch (error: any) {
+      console.error('[Admin Applications filter]', error.message)
+      return NextResponse.json({ error: 'Failed to fetch applications' }, { status: 500 })
+    }
+  }
 
   try {
     let query = db

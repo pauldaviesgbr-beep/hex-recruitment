@@ -1,6 +1,8 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, Suspense } from 'react'
+import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { useAdminToken } from '@/lib/admin-context'
 import AdminTable, { Column, exportToCSV } from '@/components/admin/AdminTable'
 import StatsStrip from '@/components/admin/StatsStrip'
@@ -21,13 +23,25 @@ interface Application {
   cover_letter: string
 }
 
+// The Overview's "See the 34 applications" opens this page with
+// ?filter=unopened-since-oct. The server answers it with the SAME function as
+// the queue and the menu badge (lib/adminMetrics unopenedSinceOct), so the
+// three numbers cannot disagree.
+const UNOPENED = 'unopened-since-oct'
+
 export default function AdminApplicationsPage() {
+  return <Suspense fallback={null}><ApplicationsInner /></Suspense>
+}
+
+function ApplicationsInner() {
   const token = useAdminToken()
+  const filter = useSearchParams()?.get('filter') === UNOPENED ? UNOPENED : null
   const [applications, setApplications] = useState<Application[]>([])
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
-  const [totalCount, setTotalCount] = useState<number | null>(0)
+  // null until read: a total shown before the read lands is an invention.
+  const [totalCount, setTotalCount] = useState<number | null>(null)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   // A NUMBER IS A CLAIM — see components/admin/AdminTable.tsx.
@@ -42,13 +56,15 @@ export default function AdminApplicationsPage() {
     setLoading(true)
     setTableState('loading')
     setLoadError('')
-    const params = new URLSearchParams({
-      page: String(page),
-      search,
-      status,
-      sort: sortField,
-      dir: sortDir,
-    })
+    const params = filter
+      ? new URLSearchParams({ page: String(page), filter })
+      : new URLSearchParams({
+          page: String(page),
+          search,
+          status,
+          sort: sortField,
+          dir: sortDir,
+        })
     try {
       const res = await fetch(`/api/admin/applications?${params}`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -72,10 +88,10 @@ export default function AdminApplicationsPage() {
     } finally {
       setLoading(false)
     }
-  }, [token, page, search, status, sortField, sortDir])
+  }, [token, page, search, status, sortField, sortDir, filter])
 
   useEffect(() => { fetchData() }, [fetchData])
-  useEffect(() => { setPage(1) }, [search, status])
+  useEffect(() => { setPage(1) }, [search, status, filter])
 
   const handleSort = (field: string) => {
     if (field === sortField) {
@@ -126,7 +142,14 @@ export default function AdminApplicationsPage() {
       {/* Rendered in every state, values nullable — an em-dash holds the space
           and states nothing, rather than the strip appearing as the request
           lands and pushing the table down under the reader. */}
-      <StatsStrip
+      {filter && (
+        <div className={styles.filterBanner} data-testid="applications-filter">
+          <span><b>Unopened since 1 Oct</b> · test accounts left out · <b data-testid="applications-filter-total">{totalCount === null ? '—' : totalCount}</b> application{totalCount === 1 ? '' : 's'}, oldest first</span>
+          <Link href="/admin/applications" className={styles.filterClear}>Show all applications</Link>
+        </div>
+      )}
+
+      {!filter && <StatsStrip
         tableStatus={tableState}
         stats={[
           { label: 'Total', value: stats ? stats.total : null },
@@ -134,7 +157,7 @@ export default function AdminApplicationsPage() {
           { label: 'Interview', value: stats ? stats.interview : null },
           { label: 'Offered', value: stats ? stats.offered : null },
         ]}
-      />
+      />}
 
       <AdminTable
         columns={columns}
@@ -152,7 +175,7 @@ export default function AdminApplicationsPage() {
         onClearSearch={() => { setSearch(''); setStatus(''); setPage(1) }}
         onRetry={fetchData}
         errorMessage={loadError || undefined}
-        filters={
+        filters={filter ? undefined :
           <select className={styles.select} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status">
             <option value="">All Statuses</option>
             <option value="pending">Pending</option>
@@ -165,10 +188,10 @@ export default function AdminApplicationsPage() {
           </select>
         }
         entityName="applications"
-        emptyTitle="No applications yet."
-        emptyBody="They appear here as candidates apply to live roles."
-        searchValue={search}
-        onSearch={setSearch}
+        emptyTitle={filter ? 'Every application since 1 Oct has been opened.' : 'No applications yet.'}
+        emptyBody={filter ? 'Applications appear here when an employer has not opened them. Test accounts are left out.' : 'They appear here as candidates apply to live roles.'}
+        searchValue={filter ? undefined : search}
+        onSearch={filter ? undefined : setSearch}
         searchPlaceholder="Search by job title or company..."
         loading={loading}
         totalCount={totalCount}

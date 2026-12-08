@@ -54,7 +54,12 @@ const COUNTRY_NAMES: Record<string, string> = {
   GR: 'Greece', BG: 'Bulgaria', LT: 'Lithuania', LV: 'Latvia', HU: 'Hungary',
   XX: 'Not determined',
 }
-const label = (code: string) => COUNTRY_NAMES[code] || code
+// Anything not in the list is named by the browser rather than shown as a bare code.
+const displayNames = typeof Intl !== 'undefined' && (Intl as any).DisplayNames ? new (Intl as any).DisplayNames(['en-GB'], { type: 'region' }) : null
+const label = (code: string) => {
+  if (COUNTRY_NAMES[code]) return COUNTRY_NAMES[code]
+  try { return (displayNames && displayNames.of(code)) || code } catch { return code }
+}
 
 const BAND_NOTE: Record<string, string> = {
   '06:00-08:59': 'before service',
@@ -262,7 +267,7 @@ export default function ActivityPanel({ data }: { data: ActivityData | null }) {
       {retention && retention.accounts > 0 && (
         <div className={styles.block}>
           <div className={styles.blockHead}>
-            <h3 className={styles.blockTitle}>Who came back</h3>
+            <h3 className={styles.blockTitle}>Signed in again</h3>
             <p className={styles.blockMeta}>Candidates · all time</p>
           </div>
 
@@ -271,20 +276,20 @@ export default function ActivityPanel({ data }: { data: ActivityData | null }) {
               a departures figure reads zero and would be mistaken for "no
               drop-off" when in fact most people never come back at all. */}
           <p className={styles.retentionLede}>
-            <strong>{retention.neverReturned} of {retention.accounts} candidates have never returned</strong>{' '}
-            since the day they signed up. {retention.returned} came back.
+            <strong>{retention.neverReturned} of {retention.accounts} candidates have no sign-in since signup</strong>{' '}
+            — a fresh sign-in, not use: a long session can last weeks. {retention.returned} signed in again.
           </p>
 
           <ul className={styles.bars}>
             <li className={styles.barRow}>
-              <span className={styles.barLabel}>Came back</span>
+              <span className={styles.barLabel}>Signed in again</span>
               <span className={styles.barTrack}>
                 <span className={styles.barFill} style={{ width: `${(100 * retention.returned) / Math.max(retention.accounts, 1)}%` }} />
               </span>
               <span className={styles.barValue}>{retention.returned}</span>
             </li>
             <li className={styles.barRow}>
-              <span className={styles.barLabel}>Never returned</span>
+              <span className={styles.barLabel}>No sign-in since signup</span>
               <span className={styles.barTrack}>
                 <span className={styles.barFillMuted} style={{ width: `${(100 * retention.neverReturned) / Math.max(retention.accounts, 1)}%` }} />
               </span>

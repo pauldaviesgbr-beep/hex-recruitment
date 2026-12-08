@@ -59,3 +59,8 @@
 .exportAction {
   composes: exportAction from '../shared.module.css';
 }
+
+/* The Overview's "unopened since 1 Oct" filter. */
+.filterBanner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; background: #FFF8EB; border: 1px solid #F5D9A8; color: #334155; font-size: 13px; line-height: 1.45; }
+.filterBanner b { color: #B45309; font-weight: 600; }
+.filterClear { color: #0F172A; font-weight: 500; text-decoration: underline; }
