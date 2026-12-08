@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { verifyAdmin, createAdminClient } from '@/lib/admin'
 import { fetchAll, listAllAuthUsers, loadCore } from '@/lib/adminData'
 import {
-  QUEUE_SINCE, SIGNUP_TARGET, realApplications, weeklySignups, pace, funnel,
+  QUEUE_SINCE, SIGNUP_TARGET, realApplications, weeklySignups, pace, funnel, placements,
   unopenedSinceOct, lastOpened, neverPostedDirect, medianHours, type CandRow, type EmployerRow,
 } from '@/lib/adminMetrics'
 import { findDuplicateGroups, parseHold, holdState } from '@/lib/duplicateHold'
@@ -73,6 +73,8 @@ async function section(name: string, db: Db, url: URL) {
   const core = await loadCore(db)
   const isTest = core.test.has
   const real = realApplications(core.apps, core.jobsById, isTest)
+  // "Hired" = the recorded hire on a real filled advert (admin round 2).
+  const hired = placements(core.jobs, isTest)
 
   switch (name) {
     case 'badges': {
@@ -103,7 +105,7 @@ async function section(name: string, db: Db, url: URL) {
       if (seats.error) throw new Error(`founding seats: ${seats.error.message}`)
       const weeks = weeklySignups(cands.rows.map(c => c.created_at), now)
       const p = pace(cands.rows.length, weeks, now)
-      const f = funnel(cands.rows, real)
+      const f = funnel(cands.rows, real, hired)
       const live = core.jobs.filter(j => j.status === 'active')
       const empName = new Map(emps.map(e => [e.user_id, e.company_name || 'Unnamed']))
       const liveBy: Record<string, number> = {}
@@ -195,7 +197,7 @@ async function section(name: string, db: Db, url: URL) {
 
     case 'funnel': {
       const cands = await realCandidates(db, isTest)
-      return { all: funnel(cands.rows, real), sinceOct: funnel(cands.rows, real, QUEUE_SINCE), since: QUEUE_SINCE }
+      return { all: funnel(cands.rows, real, hired), sinceOct: funnel(cands.rows, real, hired, QUEUE_SINCE), since: QUEUE_SINCE }
     }
 
     case 'employers': {

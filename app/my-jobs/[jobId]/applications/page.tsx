@@ -440,7 +440,9 @@ export default function JobApplicationsPage() {
           .not('status', 'in', '("hired","rejected")')
           .limit(1)
         if (!remaining || remaining.length === 0) {
-          await supabase.from('jobs').update({ status: 'filled' }).eq('id', application.jobId)
+          // Record who was hired, the same column Confirm Hire and the admin
+          // console write, so the Overview's "Hired" counts this one too.
+          await supabase.from('jobs').update({ status: 'filled', filled_application_id: applicationId }).eq('id', application.jobId)
         }
       }
     }

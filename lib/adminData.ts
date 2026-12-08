@@ -55,7 +55,7 @@ export async function loadCore(db: SupabaseClient): Promise<CoreData> {
   const [test, apps, jobs] = await Promise.all([
     loadTestAccounts(db),
     fetchAll<AppRow>(db, 'job_applications', 'id, job_id, candidate_id, status, viewed_at, applied_at'),
-    fetchAll<CoreData['jobs'][number]>(db, 'jobs', 'id, employer_id, is_recruiter_posting, status, company, title'),
+    fetchAll<CoreData['jobs'][number]>(db, 'jobs', 'id, employer_id, is_recruiter_posting, status, company, title, filled_application_id'),
   ])
   return { test, apps, jobs, jobsById: new Map(jobs.map(j => [j.id, j])) }
 }

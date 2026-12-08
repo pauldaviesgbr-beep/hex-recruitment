@@ -4,7 +4,7 @@
 // separates — e.g. a withdrawn application must NOT count as a response, and a
 // viewed one must — so a rule that quietly changed would go red here.
 import {
-  isResponse, realApplications, funnel, unopenedSinceOct, lastOpened,
+  isResponse, realApplications, funnel, placements, unopenedSinceOct, lastOpened,
   neverPostedDirect, weeklySignups, pace, weekStart, noSignInSinceSignup,
   type AppRow, type JobRow, type CandRow, type EmployerRow,
 } from '../lib/adminMetrics'
@@ -16,8 +16,8 @@ const check = (ok: boolean, label: string) => { console.log(`${ok ? 'ok  ' : 'FA
 const TEST_CAND = 'c-test', TEST_EMP = 'e-test'
 const isTest = (id: string | null | undefined) => id === TEST_CAND || id === TEST_EMP
 const jobs: JobRow[] = [
-  { id: 'j1', employer_id: 'e1', is_recruiter_posting: true, status: 'active' },
-  { id: 'j2', employer_id: TEST_EMP, is_recruiter_posting: false, status: 'filled' },
+  { id: 'j1', employer_id: 'e1', is_recruiter_posting: true, status: 'active', filled_application_id: null },
+  { id: 'j2', employer_id: TEST_EMP, is_recruiter_posting: false, status: 'filled', filled_application_id: 'a7' },
 ]
 const jobsById = new Map(jobs.map(j => [j.id, j]))
 const app = (id: string, cand: string | null, over: Partial<AppRow> = {}): AppRow =>
@@ -44,11 +44,35 @@ const cands: CandRow[] = [
   { user_id: 'c2', created_at: '2026-10-10T00:00:00Z', hasCv: false },
   { user_id: 'c3', created_at: '2026-10-11T00:00:00Z', hasCv: true },
 ]
-const f = funnel(cands, real)
+const f = funnel(cands, real, placements(jobs, isTest))
 check(f.applied === 3, `applied counts people, and an erased application is no extra person (got ${f.applied}, want 3)`)
 check(f.gotResponse === 1, `got a response: only c1 (reviewing); c2 withdrew (got ${f.gotResponse}, want 1)`)
 check(f.withCv === 2 && f.signups === 3, 'signups and CV counts')
-const fo = funnel(cands, real, '2026-10-01T00:00:00Z')
+const fo = funnel(cands, real, placements(jobs, isTest), '2026-10-01T00:00:00Z')
+
+// 2b. HIRED IS THE RECORDED HIRE ON A REAL FILLED ADVERT (admin round 2).
+// Two states with different answers: an application marked status 'hired'
+// with no record on the advert does NOT count (the old rule counted it), and
+// the recorded hire on a real filled advert DOES, whatever its status says.
+{
+  const hJobs: JobRow[] = [
+    { id: 'h1', employer_id: 'e1', is_recruiter_posting: false, status: 'filled', filled_application_id: 'ha1' },
+    { id: 'h2', employer_id: 'e1', is_recruiter_posting: false, status: 'active', filled_application_id: 'ha2' },  // not filled: no placement
+    { id: 'h3', employer_id: TEST_EMP, is_recruiter_posting: false, status: 'filled', filled_application_id: 'ha3' }, // test employer
+    { id: 'h4', employer_id: 'e1', is_recruiter_posting: false, status: 'active', filled_application_id: null },
+  ]
+  const hById = new Map(hJobs.map(j => [j.id, j]))
+  const hApps = [
+    app('ha1', 'c1', { job_id: 'h1', status: 'pending' }),  // recorded hire, status untouched
+    app('ha2', 'c2', { job_id: 'h2' }),
+    app('ha3', 'c3', { job_id: 'h3' }),
+    app('ha4', 'c3', { job_id: 'h4', status: 'hired' }),    // old rule would count this
+  ]
+  const p = placements(hJobs, isTest)
+  check(Array.from(p).join(',') === 'ha1', `placements: only the recorded hire on a REAL, FILLED advert (got ${Array.from(p)})`)
+  const hf = funnel(cands, realApplications(hApps, hById, isTest), p)
+  check(hf.hired === 1, `hired counts the recorded hire (c1), not an application whose status says hired (got ${hf.hired}, want 1)`)
+}
 check(fo.signups === 2 && fo.applied === 2 && fo.gotResponse === 0, 'since 1 Oct narrows to people who signed up since')
 
 // 3. The queue's number IS its list's length, and uses the Insights rule.

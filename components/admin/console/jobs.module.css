@@ -1,0 +1,69 @@
+/* Jobs (admin round 2). Shared pieces in console.module.css and users.module.css. */
+
+/* The company initials square on each row and in the panel header. */
+.sq { width: 34px; height: 34px; border-radius: 8px; background: var(--line2); border: 1px solid var(--line); color: var(--ink2); font-size: 11.5px; font-weight: 600; letter-spacing: .02em; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.sqLg { width: 44px; height: 44px; border-radius: 10px; font-size: 14px; background: var(--bluebg); border-color: #D9E1F4; color: var(--blue); }
+
+/* The advert cell: title, company, source line. (0,2,0) beats .who b / .who span. */
+.advert { min-width: 0; max-width: 300px; }
+.advert > b, .advert > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.advert > b { font-size: 13px; font-weight: 600; line-height: 1.25; color: var(--ink); }
+.advert > span { font-size: 12px; line-height: 1.35; color: var(--mute); }
+.advert .srcImp, .srcImp { color: var(--faint); }
+.advert .srcEmp, .srcEmp { color: var(--blue); }
+.loc { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apps span { white-space: nowrap; }
+
+table.jt th, table.jt td { padding-left: 8px; padding-right: 8px; }
+table.jt th:first-child, table.jt td:first-child { padding-left: 12px; }
+
+.bdgFilled::before { background: var(--navy); }
+
+.addr { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-family: inherit; }
+.addr code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; color: var(--ink2); overflow-wrap: anywhere; }
+
+.viewNote { margin: -4px 0 0; font-size: 13px; line-height: 1.5; color: var(--mute); }
+.viewNote b { color: var(--amber); font-weight: 600; }
+.footNote { color: var(--mute); }
+
+.menuA { text-align: left; height: 34px; padding: 0 10px; border-radius: 7px; font-size: 13px; color: var(--ink2); display: flex; align-items: center; text-decoration: none; white-space: nowrap; }
+.menuA:hover { background: var(--line2); }
+
+/* Phone cards: a header row with select-all and the sort. */
+.cardHead { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line2); font-size: 13px; color: var(--mute); }
+.cardHead > span { flex: 1; }
+
+/* Applicants in the panel: each one opens that person in Users. */
+.appRow { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line2); padding: 10px 0; font: inherit; cursor: pointer; }
+.appRow:first-child { border-top: none; }
+.appRow:disabled { cursor: default; }
+.appRow b { display: block; font-size: 13px; font-weight: 600; line-height: 1.35; color: var(--ink); }
+.appRow > span { display: block; font-size: 12px; line-height: 1.45; color: var(--mute); }
+.appRow:not(:disabled):hover b { text-decoration: underline; }
+
+/* Dialogs: Archive, Mark filled, Restore. */
+.dlgScrim { position: fixed; inset: 0; z-index: 240; background: rgba(15,23,42,.35); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.dlg { width: min(560px, 100%); max-height: calc(100dvh - 32px); background: #fff; border-radius: 14px; box-shadow: 0 24px 64px -16px rgba(15,23,42,.4); display: flex; flex-direction: column; overflow: hidden; }
+.dlgBody { padding: 22px 22px 18px; overflow-y: auto; }
+.dlgBody h2 { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.3; color: var(--ink); overflow-wrap: anywhere; }
+.dlgLead { margin: 6px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--mute); }
+.dlgQ { margin: 16px 0 8px; font-size: 13px; color: var(--mute); }
+.dlgSmall { margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: var(--mute); }
+.dlgFoot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 22px; border-top: 1px solid var(--line); }
+.opts { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.dlgQ + .opts { margin-top: 0; }
+.opt { display: flex; align-items: flex-start; gap: 10px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.opt input { margin: 2px 0 0; width: 16px; height: 16px; accent-color: #0F172A; flex: none; }
+.opt b { display: block; font-size: 13.5px; font-weight: 500; line-height: 1.35; color: var(--ink); }
+.opt small { display: block; font-size: 12.5px; line-height: 1.4; color: var(--mute); margin-top: 2px; }
+.optOn { border-color: var(--navy); background: #FAFBFC; }
+.note { margin-top: 10px; width: 100%; height: 36px; border-radius: 8px; border: 1px solid var(--line); padding: 0 10px; font: inherit; font-size: 13px; }
+.err { margin: 10px 0 0; font-size: 13px; color: var(--red); }
+
+@media (max-width: 767px) {
+  .footNote { display: block; margin-top: 4px; }
+  .sep { display: none; }
+  .dlgScrim { align-items: flex-end; padding: 0; }
+  .dlg { border-radius: 14px 14px 0 0; max-height: 92dvh; }
+  .dlgFoot { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+}

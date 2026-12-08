@@ -32,10 +32,13 @@ export async function confirmHire(p: ConfirmHireParams): Promise<void> {
     .update({ status: 'hired', status_updated_at: new Date().toISOString(), stage_entered_at: new Date().toISOString() })
     .eq('id', p.applicationId)
 
-  // Update job status to 'filled'
+  // Update job status to 'filled', and RECORD WHO was hired. The Overview's
+  // "Hired" counts adverts with a recorded hire (admin round 2, 8 Dec 2026),
+  // so a hire confirmed here and one recorded in the admin console are the
+  // same fact in the same column. The notifications below are unchanged.
   await supabase
     .from('jobs')
-    .update({ status: 'filled' })
+    .update({ status: 'filled', filled_application_id: p.applicationId })
     .eq('id', p.jobId)
 
   // Send notification to candidate

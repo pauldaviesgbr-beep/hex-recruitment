@@ -741,6 +741,12 @@ const ALL = [
   // queue's number IS its list's length, "posted" means a job OR a shift.
   // No database, fast tier.
   { name: 'adminmetrics:prove', cmd: npm, args: ['run', 'adminmetrics:prove'] },
+  // Admin round 2, Jobs (8 Dec 2026). Where an advert came from follows the
+  // advert; the expired row is Archived; Not opened sums to the Overview's
+  // queue with archived adverts included; and the switches that must stay off
+  // stay off: no job-expiry cron, no validThrough, no Feature, no urgent, and
+  // Mark filled never sets an application to hired. No database, fast tier.
+  { name: 'adminjobs:prove', cmd: npm, args: ['run', 'adminjobs:prove'] },
   // THE PREVIEW-ONLY ADMIN MUST BE GONE BEFORE ANY MERGE (Paul's condition,
   // 7 Dec 2026). Marked slow so it runs only in the full pre-merge verify:
   // pushes work while the branch needs the preview admin, and the run that

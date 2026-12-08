@@ -55,8 +55,6 @@ interface PostedJob {
   brandColour?: string | null
   expiresDate?: string
   applicationStatuses: string[]
-  /** The 60-day expiry cron skips recruiter postings, so their card claims no
-   *  countdown ("N days left" would be false to the person who owns it). */
   isRecruiterPosting?: boolean
 }
 
@@ -511,16 +509,9 @@ function MyJobsContent() {
   const newFor = (jobId: string) =>
     Object.entries(appCountsByJob[jobId] || {}).reduce((n, [status, c]) => n + (stageOf(status) === 'new' ? c : 0), 0)
 
-  // A COUNTDOWN IS A CLAIM. Adverts expire 60 days after posted_at (the daily
-  // job-expiry cron) — except recruiter postings, which the cron excludes; on
-  // those, "N days left" would be a false statement to the person who owns it.
-  const daysLeft = (job: PostedJob): number | null => {
-    if (job.isRecruiterPosting) return null
-    const t = Date.parse(job.postedDate)
-    if (Number.isNaN(t)) return null
-    const left = 60 - Math.floor((Date.now() - t) / 86_400_000)
-    return left > 0 ? left : null
-  }
+  // NO COUNTDOWN. A countdown is a claim, and since 8 Dec 2026 adverts never
+  // expire (the 60-day job-expiry cron is off), so "N days left" would tell
+  // the employer their advert is about to close when nothing will close it.
 
   // Load this employer's shifts, separately from the jobs fetch.
   //
@@ -706,7 +697,6 @@ function MyJobsContent() {
                   const type = primaryEmploymentType(job.employmentType)
                   const place = job.venue ? `${job.venue}, ${job.location}` : job.location
                   const fresh = newFor(job.id)
-                  const left = job.status === 'active' ? daysLeft(job) : null
                   const isBoosted = !!jobBoosts[job.id]
                   const openApplicants = (stage?: 'new') => router.push(`/applied?job=${job.id}${stage ? `&stage=${stage}` : ''}`)
                   return (
@@ -714,7 +704,6 @@ function MyJobsContent() {
                       key={job.id}
                       live={job.status === 'active'}
                       statusWord={job.status === 'active' ? 'Live' : job.status}
-                      statusDetail={left !== null ? `${left} day${left === 1 ? '' : 's'} left` : undefined}
                       title={job.title}
                       lines={[
                         // The 1b pay rules: "£42k–£48k a year · Bath · Full-time".
