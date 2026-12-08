@@ -338,7 +338,7 @@ export default function UsersConsole() {
           ))}
           <span className={u.tbWide} style={{ display: 'contents' }}>{filterMenus}</span>
           {anyFilter && <button type="button" className={cx(c.b, c.bGh)} onClick={resetFilters}>Reset</button>}
-          <div className={cx(u.tbR, u.tbWide)}>
+          <div className={cx(u.tbR, u.tbWide, u.colsWrap)}>
             <Dropdown right buttonClass={cx(c.b, c.bO)} label={<><Columns3 size={15} strokeWidth={1.8} /> Columns</>}>{() => (<>
               {OPTIONAL_COLS.map(k => (
                 <label key={k} className={u.popL}><input type="checkbox" className={u.cb} checked={cols[k]} onChange={() => setCols(cc => ({ ...cc, [k]: !cc[k] }))} />{COL_LABEL[k]}</label>

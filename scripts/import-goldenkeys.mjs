@@ -683,7 +683,9 @@ async function apply() {
     const stillLive = j.source_url && liveUrls.has(j.source_url)
     if (j.status === 'active' && !stillLive) {
       console.log(`  reconcile archived: "${j.title}" (${j.source_url || 'no source_url'})`)
-      if (!DRY) { const { error } = await supa.from('jobs').update({ status: 'archived' }).eq('id', j.id); if (error) throw error }
+      // The reason is what this step actually knows: the listing is gone from
+      // Goldenkeys' own site (admin round 2, 8 Dec 2026).
+      if (!DRY) { const { error } = await supa.from('jobs').update({ status: 'archived', archive_reason: 'gone_at_source' }).eq('id', j.id); if (error) throw error }
       archived++
     }
   }

@@ -238,7 +238,8 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
     return [
       ...(d.people || []).map((p: any) => ({ key: 'u' + p.id, group: 'People', label: p.name || p.email, detail: [p.test && 'test account', p.detail || p.email].filter(Boolean).join(' · '), go: () => go(`/admin/users/${p.id}`) })),
       ...(d.employers || []).map((e: any) => ({ key: 'e' + e.id, group: 'Employers', label: e.name || e.email, detail: e.test ? 'test account' : e.email, go: () => go(`/admin/users/${e.id}`) })),
-      ...(d.jobs || []).map((j: any) => ({ key: 'j' + j.id, group: 'Jobs', label: j.title, detail: [j.company, j.status].filter(Boolean).join(' · '), go: () => { onClose(); window.open(`/job/${j.id}`, '_blank', 'noopener') } })),
+      // Opens the advert panel (admin round 2); the panel's footer has View advert.
+      ...(d.jobs || []).map((j: any) => ({ key: 'j' + j.id, group: 'Jobs', label: j.title, detail: [j.company, j.status === 'active' ? 'live' : j.status === 'expired' ? 'archived' : j.status].filter(Boolean).join(' · '), go: () => go(`/admin/jobs/${j.id}`) })),
       ...pages,
     ]
   }, [q, res, go, onClose])

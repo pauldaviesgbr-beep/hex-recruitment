@@ -39,6 +39,8 @@ export interface JobRow {
   employer_id: string | null
   is_recruiter_posting: boolean | null
   status: string | null
+  /** The application hired through Thrive, recorded when the advert was filled (admin round 2). */
+  filled_application_id: string | null
 }
 export interface CandRow {
   user_id: string
@@ -137,8 +139,31 @@ export function pace(total: number, weeks: WeekPoint[], now: Date, target = SIGN
 
 export interface Funnel { signups: number; withCv: number; applied: number; gotResponse: number; hired: number }
 
-/** `since` narrows to candidates who signed up on or after it. */
-export function funnel(cands: CandRow[], realApps: AppRow[], since?: string): Funnel {
+/**
+ * THE PLACEMENTS: applications recorded as hired through Thrive, on a real
+ * advert that is filled. "Filled" means a hire through Thrive and nothing else
+ * (Paul, 24 Aug 2026), so the hire is recorded on the ADVERT
+ * (jobs.filled_application_id), written by the admin's Mark filled, the
+ * employer's Confirm Hire and the employer's own hired status change.
+ *
+ * Until 8 Dec 2026 "Hired" read application status 'hired' instead. The
+ * admin's Mark filled deliberately does NOT set that status: the candidate
+ * would see "Hired" and the database would accept their open offer.
+ */
+export function placements(jobs: JobRow[], isTest: (id: string | null | undefined) => boolean): Set<string> {
+  const ids = new Set<string>()
+  for (const j of jobs) {
+    if (j.status === 'filled' && j.filled_application_id && !isTest(j.employer_id)) ids.add(j.filled_application_id)
+  }
+  return ids
+}
+
+/**
+ * `hiredIds` is placements(...): an application counts as hired only when it
+ * is the recorded hire on a real filled advert. `since` narrows to candidates
+ * who signed up on or after it.
+ */
+export function funnel(cands: CandRow[], realApps: AppRow[], hiredIds: Set<string>, since?: string): Funnel {
   const pool = since ? cands.filter(c => c.created_at >= since) : cands
   const ids = new Set(pool.map(c => c.user_id))
   const apps = realApps.filter(a => a.candidate_id && ids.has(a.candidate_id))
@@ -148,7 +173,7 @@ export function funnel(cands: CandRow[], realApps: AppRow[], since?: string): Fu
     withCv: pool.filter(c => c.hasCv).length,
     applied: people(apps),
     gotResponse: people(apps.filter(isResponse)),
-    hired: people(apps.filter(a => a.status === 'hired')),
+    hired: people(apps.filter(a => hiredIds.has(a.id))),
   }
 }
 

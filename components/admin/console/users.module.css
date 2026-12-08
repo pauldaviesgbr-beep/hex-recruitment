@@ -86,8 +86,6 @@ tr.row { cursor: pointer; }
   .viewMenu { display: inline-block; }
   .search { flex: 1 1 auto; }
   .tbWide { display: none !important; }
-  .tableWrap { display: none; }
-  .cards { display: block; }
   .bulk { left: 0; right: 0; bottom: 0; transform: none; max-width: none; border-radius: 0; padding: 8px 10px max(8px, env(safe-area-inset-bottom)); }
   .bulk button { height: 38px; }
   .bulkLong { display: none; }
@@ -96,6 +94,22 @@ tr.row { cursor: pointer; }
   .addr { display: none; }
 }
 @media (min-width: 768px) { .filtersBtn { display: none !important; } }
+
+/* CARDS BELOW 1280, ON USERS AND JOBS (Claude Design, 8 Dec 2026 tweaks).
+   The design asked for the table from 1024 up, and for the breakpoint to move
+   up to wherever the table actually fits. Measured on the preview: the Jobs
+   table fits its card from 1112px (the widest view needs 818px) and the Users
+   table only from 1262px (it needs 968px); at 1024 neither fits, and at 820
+   both scrolled sideways inside the card with the row menu past its edge.
+   1280 is the first common width where both fit. Below it the phone cards show
+   instead, the same cards, so nothing is ever behind a sideways scroll. */
+@media (max-width: 1279px) {
+  .tableWrap { display: none; }
+  .cards { display: block; }
+  /* Columns picks TABLE columns; with the cards showing it changed nothing on
+     the screen. The phone already hid it (.tbWide); now every card width does. */
+  .colsWrap { display: none !important; }
+}
 
 /* At 1280 the card is ~986px wide and nine columns must fit (Claude Design,
    7 Dec tweaks): tighter cell padding, and the long text columns cut off with
