@@ -106,6 +106,9 @@ tr.row { cursor: pointer; }
 @media (max-width: 1279px) {
   .tableWrap { display: none; }
   .cards { display: block; }
+  /* Columns picks TABLE columns; with the cards showing it changed nothing on
+     the screen. The phone already hid it (.tbWide); now every card width does. */
+  .colsWrap { display: none !important; }
 }
 
 /* At 1280 the card is ~986px wide and nine columns must fit (Claude Design,
