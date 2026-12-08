@@ -28,6 +28,7 @@ import { useAdminToken } from '@/lib/admin-context'
 import { useAdminFetch, Failed, Empty, Skeleton, cx, initials, shortDate, useDismiss, consoleStyles as c } from './ui'
 import u from './users.module.css'
 import j from './jobs.module.css'
+import { roleFromTitle } from '@/lib/jobTitle'
 
 type View = 'all' | 'live' | 'employers' | 'imported' | 'notopened' | 'archived' | 'filled' | 'test'
 type Source = 'goldenkeys' | 'host' | 'employer' | 'imported'
@@ -191,6 +192,7 @@ export default function JobsConsole() {
   const rows = data?.rows || []
   const toggle = (r: Row) => setSelected(m => { const n = new Map(m); n.has(r.id) ? n.delete(r.id) : n.set(r.id, r); return n })
   const allOnPage = rows.length > 0 && rows.every(r => selected.has(r.id))
+  const someOnPage = !allOnPage && rows.some(r => selected.has(r.id))
   const togglePage = () => setSelected(m => {
     const n = new Map(m)
     if (allOnPage) rows.forEach(r => n.delete(r.id)); else rows.forEach(r => n.set(r.id, r))
@@ -400,7 +402,7 @@ export default function JobsConsole() {
               <div className={cx(c.tw, u.tableWrap)} style={{ opacity: list.state === 'loading' ? 0.6 : 1 }}>
                 <table className={cx(c.t, u.ut, j.jt)} data-testid="jobs-table">
                   <thead><tr>
-                    <th className={u.cbCell}><input type="checkbox" className={u.cb} checked={allOnPage} onChange={togglePage} aria-label="Select every advert on this page" /></th>
+                    <th className={u.cbCell}><input type="checkbox" className={u.cb} checked={allOnPage} ref={el => { if (el) el.indeterminate = someOnPage }} onChange={togglePage} aria-label="Select every advert on this page" /></th>
                     {thSort('title', 'Advert')}
                     {cols.location && <th>Location</th>}
                     {cols.posted && thSort('posted', 'Posted')}
@@ -415,9 +417,9 @@ export default function JobsConsole() {
                         <td className={u.cbCell} onClick={e => e.stopPropagation()}><input type="checkbox" className={u.cb} checked={selected.has(r.id)} onChange={() => toggle(r)} aria-label={`Select ${r.title || 'advert'}`} /></td>
                         <td>
                           <div className={c.who}>
-                            <span className={j.sq} aria-hidden="true">{initials(r.company)}</span>
+                            <div className={j.sq} aria-hidden="true">{initials(r.company)}</div>
                             <div className={j.advert} title={`${r.title || ''} · ${r.company || ''}`}>
-                              <b>{r.title || <span className={c.faint}>Untitled advert</span>}{r.test && <span className={c.prop}>TEST</span>}</b>
+                              <b>{roleFromTitle(r.title) || <span className={c.faint}>Untitled advert</span>}{r.test && <span className={c.prop}>TEST</span>}</b>
                               <span>{r.company || 'Unknown company'}</span>
                               {sourceLine(r.source)}
                             </div>
@@ -449,7 +451,7 @@ export default function JobsConsole() {
                   <div key={r.id} className={cx(u.card, selected.has(r.id) && u.rowOn)} onClick={() => openJob(r.id)} data-testid="job-card">
                     <label className={u.cardCb} onClick={e => e.stopPropagation()}><input type="checkbox" className={u.cb} checked={selected.has(r.id)} onChange={() => toggle(r)} aria-label={`Select ${r.title || 'advert'}`} /></label>
                     <div className={u.tx}>
-                      <b>{r.title || 'Untitled advert'}{r.test && <span className={c.prop}>TEST</span>}</b>
+                      <b title={r.title || undefined}>{roleFromTitle(r.title) || 'Untitled advert'}{r.test && <span className={c.prop}>TEST</span>}</b>
                       <span className={u.l}>{r.company || 'Unknown company'}{r.location ? ` · ${r.location}` : ''}</span>
                       <span className={u.l}>{sourceLine(r.source)} · posted {shortDate(r.postedAt)}{r.state !== 'live' ? ` · ${r.state === 'filled' ? 'Filled' : 'Archived'}` : ''}</span>
                       <span className={u.l}>{plural(r.applications, 'application')}{r.notOpened > 0 && <> · <span className={c.amberTx}>{r.notOpened} not opened</span></>} · {plural(r.views, 'view')}</span>
@@ -538,7 +540,7 @@ function JobPanel({ id, tick, onClose, setDialog }: { id: string; tick: number; 
       <div className={u.scrim} onClick={onClose} />
       <aside className={u.panel} role="dialog" aria-modal="true" aria-labelledby="job-title" data-testid="job-panel">
         <div className={u.pHead}>
-          <span className={cx(j.sq, j.sqLg)} aria-hidden="true">{initials(jb?.company, '')}</span>
+          <div className={cx(j.sq, j.sqLg)} aria-hidden="true">{initials(jb?.company, '')}</div>
           <div className={u.tx}>
             <h2 id="job-title">{jb ? jb.title || 'Untitled advert' : r.state === 'error' ? 'Couldn’t load' : ' '}</h2>
             <p>{sub || ' '}</p>
