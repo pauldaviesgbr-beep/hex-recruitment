@@ -12,7 +12,8 @@
 .advert .srcImp, .srcImp { color: var(--faint); }
 .advert .srcEmp, .srcEmp { color: var(--blue); }
 .loc { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.apps span { white-space: nowrap; }
+/* The sub-line wraps, capped: "3 not opened, before 1 Oct" on one line pushed the Archived table 5px past its card at 1280. */
+.apps span { display: block; max-width: 116px; white-space: normal; line-height: 1.3; }
 
 table.jt th, table.jt td { padding-left: 8px; padding-right: 8px; }
 table.jt th:first-child, table.jt td:first-child { padding-left: 12px; }
