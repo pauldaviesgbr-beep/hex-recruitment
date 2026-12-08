@@ -107,3 +107,10 @@ table.ut th:first-child, table.ut td:first-child { padding-left: 12px; }
 .clipRole { max-width: 128px; }
 .clipCame { max-width: 120px; }
 .clipPerson > b, .clipPerson > span, .clipRole > b, .clipRole > span, .clipCame > b, .clipCame > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The name shrinks and the TEST pill does not: with the pill inside the
+   clipped <b>, a long name ("Thrive Test Employer") ate it, and on the All
+   view that hides which rows are test accounts. (0,2,1) beats .who b and
+   .who span (0,1,1) from console.module.css. */
+.clipPerson > b.nameRow { display: flex; align-items: center; min-width: 0; }
+.clipPerson > b > .nameTx { display: block; font-size: inherit; line-height: inherit; color: inherit; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clipPerson > b > .propKeep { flex: none; }
