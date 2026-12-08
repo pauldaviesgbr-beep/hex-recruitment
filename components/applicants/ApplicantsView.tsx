@@ -109,6 +109,37 @@ export default function ApplicantsView() {
 
   const selected = useMemo(() => rows.find(r => r.id === selectedId) || null, [rows, selectedId])
 
+  // ── "opened" ──
+  // The old /my-jobs/<job>/applications page stamped viewed_at when its list
+  // loaded; this list replaced it on 15 Nov and stamped nothing, so admin's
+  // "not opened" counts could only rise. Same rule as that page: an
+  // application is opened the first time the employer's list shows it, only
+  // rows still unopened, only this employer's own adverts. Unlike that page,
+  // it tells the candidate nothing (Paul, 8 Dec 2026: no "application viewed").
+  // The local row is marked from what the database says it updated, so an
+  // update refused by RLS (a team member without manage_pipeline) is not
+  // shown as opened.
+  const stamping = useRef<Set<string>>(new Set())
+  const ownJobIds = useMemo(() => jobs.map(j => j.id), [jobs])
+  useEffect(() => {
+    if (loading) return
+    const ids = visible.filter(r => !r.viewedAt && !stamping.current.has(r.id)).map(r => r.id)
+    if (ids.length === 0 || ownJobIds.length === 0) return
+    ids.forEach(id => stamping.current.add(id))
+    const at = new Date().toISOString()
+    supabase.from('job_applications')
+      .update({ viewed_at: at })
+      .in('id', ids)
+      .in('job_id', ownJobIds)
+      .is('viewed_at', null)
+      .select('id, viewed_at')
+      .then(({ data, error }) => {
+        if (error) { ids.forEach(id => stamping.current.delete(id)); return }
+        const done = new Map((data || []).map((d: { id: string; viewed_at: string | null }) => [d.id, d.viewed_at]))
+        if (done.size) setRows(prev => prev.map(r => done.has(r.id) ? { ...r, viewedAt: done.get(r.id) ?? at } : r))
+      })
+  }, [loading, visible, ownJobIds, setRows])
+
   // ── sending what is owed ──
   const sendOwed = useCallback((id: string, how: 'fetch' | 'beacon') => {
     if (!owed.current.has(id)) return

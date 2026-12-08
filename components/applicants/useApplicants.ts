@@ -21,6 +21,9 @@ export type ApplicantRow = {
   stage: ApplicantStage
   stageEnteredAt: string | null
   appliedAt: string | null
+  /** When the employer's list first showed this application: what admin and
+   *  the Overview call "opened". Stamped by ApplicantsView, never by the detail. */
+  viewedAt: string | null
   /** NULL, never a stand-in like "Candidate": the page says the name is missing. */
   name: string | null
   email: string | null
@@ -80,7 +83,7 @@ export function useApplicants(): ApplicantsData {
 
     const { data: apps } = await supabase
       .from('job_applications')
-      .select('id, candidate_id, job_id, job_title, status, stage_entered_at, applied_at, created_at, cv_url, cover_letter, screening_answers, decline_notice_due_at, decline_notice_sent_at')
+      .select('id, candidate_id, job_id, job_title, status, stage_entered_at, applied_at, created_at, viewed_at, cv_url, cover_letter, screening_answers, decline_notice_due_at, decline_notice_sent_at')
       .in('job_id', js.map(j => j.id))
     const list = apps || []
 
@@ -106,6 +109,7 @@ export function useApplicants(): ApplicantsData {
         stage: effectiveStage(a.status, a.decline_notice_due_at, a.decline_notice_sent_at),
         stageEnteredAt: a.stage_entered_at || a.applied_at || a.created_at || null,
         appliedAt: a.applied_at || a.created_at || null,
+        viewedAt: a.viewed_at || null,
         name: (p.full_name || '').trim() || null,
         email: p.email || null,
         photo: p.profile_picture_url || null,
