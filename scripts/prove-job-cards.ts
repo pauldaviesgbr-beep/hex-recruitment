@@ -346,10 +346,13 @@ check('the manage card\'s ⋯: a danger item goes LAST, red #B42318, below a div
 }, [true, true, true])
 check('from 768 a quiet (filled / archived) card\'s action column takes the card\'s #F6F7F9 tint', () =>
   /@media \(min-width: 768px\)\s*\{[^@]*\.card:not\(\[data-live\]\):has\(> \.actions\) \.action\s*\{\s*background:\s*#F6F7F9/.test(noComments(read('components/ManageCard.module.css'))), true)
-check('/my-jobs: the countdown is only claimed where the expiry cron will act (never on a recruiter posting); "new" is the Applicants list\'s own stage', () => {
+// THE COUNTDOWN IS GONE (8 Dec 2026): adverts never expire, so "N days left"
+// would be a claim nothing honours. This check used to assert the countdown
+// existed for employer postings; it now asserts it exists for nobody.
+check('/my-jobs: no "days left" countdown on any advert (adverts never expire); "new" is the Applicants list\'s own stage', () => {
   const mj = noComments(read('app/my-jobs/page.tsx'))
-  return [/if \(job\.isRecruiterPosting\) return null/.test(mj), /stageOf\(status\) === 'new'/.test(mj), /\/applied\?job=\$\{job\.id\}/.test(mj)]
-}, [true, true, true])
+  return [/days? left|daysLeft/.test(mj), /stageOf\(status\) === 'new'/.test(mj), /\/applied\?job=\$\{job\.id\}/.test(mj)]
+}, [false, true, true])
 check('the manage card puts its actions inline at the right from 768 (design 26, C: laptop)', () =>
   /@media \(min-width: 768px\)\s*\{[^@]*\.card:has\(> \.actions\)\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) 150px/.test(noComments(read('components/ManageCard.module.css'))), true)
 
