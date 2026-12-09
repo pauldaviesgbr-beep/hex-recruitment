@@ -1,126 +1,217 @@
 import { NextResponse } from 'next/server'
 import { verifyAdmin, createAdminClient } from '@/lib/admin'
-import { loadCore } from '@/lib/adminData'
-import { QUEUE_SINCE, realApplications, unopenedSinceOct } from '@/lib/adminMetrics'
+import { fetchAll } from '@/lib/adminData'
+import { loadTestAccounts } from '@/lib/adminTestAccounts'
+import { computeCompleteness } from '@/lib/profileCompleteness'
+import { isResponse, type AppRow, type JobRow } from '@/lib/adminMetrics'
+import { applicationIsWaiting } from '@/lib/insightsOverview'
+import { importOwners, jobSource, jobState, archiveReasonText, type AdminJobRow } from '@/lib/adminJobs'
+import {
+  APP_VIEWS, LEGACY_FILTER, buildCtx, inView, isTestApp, appBadge, badgeText, matchesFilters, isNotOpenedView,
+  daysSince, timeline, QUEUE_SINCE, type AppView, type AppFacts,
+} from '@/lib/adminApplications'
 
-// Admin queries live data — must not be statically prerendered.
 export const dynamic = 'force-dynamic'
 
-const PAGE_SIZE = 20
+// ADMIN APPLICATIONS (admin round 3, 8 Dec 2026) — ONE PASS FOR THE LIST AND
+// ITS COUNTS, AND NOTHING THAT WRITES.
+//
+// Every application, advert and candidate is loaded once; the saved-view
+// counts and the list are both decided by lib/adminApplications inView(), so a
+// count and the rows it opens cannot disagree. "Not opened since 1 Oct" is the
+// Overview's unopenedSinceOct(realApplications(...)).
+//
+// THERE IS NO POST. Changing an application's status stays the employer's job,
+// so admin only looks and exports (the design, and Paul's brief).
+
+const PER_PAGE = 25
+type Db = ReturnType<typeof createAdminClient>
+
+interface FullApp extends AppRow { job_title: string | null; cv_url: string | null; cover_letter: string | null }
+interface Cand { user_id: string; full_name: string | null; email: string | null; cv_url: string | null }
+
+const JOB_COLS = 'id, title, company, location, status, posted_at, created_at, views, category, employer_id, ' +
+  'is_recruiter_posting, source_url, archive_reason, archive_note, filled_application_id'
+
+async function load(db: Db) {
+  const [test, jobs, apps, cands, cvs] = await Promise.all([
+    loadTestAccounts(db),
+    fetchAll<AdminJobRow>(db, 'jobs', JOB_COLS),
+    fetchAll<FullApp>(db, 'job_applications', 'id, job_id, candidate_id, status, viewed_at, applied_at, job_title, cv_url'),
+    fetchAll<Cand>(db, 'candidate_profiles', 'user_id, full_name, email, cv_url'),
+    fetchAll<{ user_id: string }>(db, 'candidate_cvs', 'user_id'),
+  ])
+  const jobsById = new Map<string, JobRow>(jobs.map(j => [j.id, j as unknown as JobRow]))
+  const fullJob = new Map(jobs.map(j => [j.id, j]))
+  const ctx = buildCtx(apps, jobsById, test.has)
+  const owners = importOwners(jobs)
+  const candBy = new Map(cands.map(c => [c.user_id, c]))
+  const built = new Set(cvs.map(c => c.user_id))
+  return { apps, jobs, fullJob, ctx, owners, candBy, built }
+}
+type Loaded = Awaited<ReturnType<typeof load>>
+
+function facts(a: FullApp, L: Loaded): AppFacts {
+  const j = L.fullJob.get(a.job_id)
+  const c = a.candidate_id ? L.candBy.get(a.candidate_id) : undefined
+  return {
+    name: (c?.full_name || '').trim() || null,
+    title: j?.title || a.job_title || null,
+    company: j?.company || null,
+    source: j ? jobSource(j, L.owners) : 'imported',
+  }
+}
+
+function toRow(a: FullApp, L: Loaded, now: Date) {
+  const f = facts(a, L)
+  const c = a.candidate_id ? L.candBy.get(a.candidate_id) : undefined
+  const cvUrl = a.candidate_id ? (a.cv_url || c?.cv_url || null) : null
+  return {
+    id: a.id,
+    candidateId: a.candidate_id,
+    erased: !a.candidate_id,
+    name: f.name,
+    email: c?.email || null,
+    hasCv: !!cvUrl || (!!a.candidate_id && L.built.has(a.candidate_id)),
+    cvUrl,
+    test: isTestApp(a, L.ctx),
+    jobId: a.job_id,
+    title: f.title,
+    company: f.company,
+    source: f.source,
+    appliedAt: a.applied_at,
+    viewedAt: a.viewed_at,
+    status: a.status,
+    badge: appBadge(a),
+    badgeText: badgeText(a),
+    // Days waiting, only while it really is waiting (Q3: never for an erased candidate).
+    waitDays: a.candidate_id && applicationIsWaiting(a) ? daysSince(a.applied_at, now) : null,
+  }
+}
 
 export async function GET(req: Request) {
   const { authorized, token } = await verifyAdmin(req)
-  if (!authorized) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
-  }
-
-  const { searchParams } = new URL(req.url)
-  const page = parseInt(searchParams.get('page') || '1')
-  const search = searchParams.get('search') || ''
-  const status = searchParams.get('status') || ''
-  const sort = searchParams.get('sort') || 'applied_at'
-  const dir = (searchParams.get('dir') || 'desc') as 'asc' | 'desc'
-
+  if (!authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
+  const sp = new URL(req.url).searchParams
   const db = createAdminClient(token)
-  const from = (page - 1) * PAGE_SIZE
-  const to = from + PAGE_SIZE - 1
-
-  // THE OVERVIEW'S QUEUE, AS A LIST. "Applications no employer has opened
-  // since 1 Oct, test accounts left out" — the same unopenedSinceOct() call
-  // that produces the queue's number and the menu badge, so the three agree.
-  if (searchParams.get('filter') === 'unopened-since-oct') {
-    try {
-      const core = await loadCore(db)
-      const rows = unopenedSinceOct(realApplications(core.apps, core.jobsById, core.test.has))
-      const pageRows = rows.slice(from, to + 1)
-      const ids = pageRows.map(a => a.id)
-      const { data: detail, error } = ids.length
-        ? await db.from('job_applications').select('id, job_id, candidate_id, status, applied_at, cover_letter, job_title, company').in('id', ids)
-        : { data: [], error: null }
-      if (error) throw error
-      const byId = new Map((detail || []).map(d => [d.id, d]))
-      const candIds = Array.from(new Set(pageRows.map(a => a.candidate_id).filter(Boolean))) as string[]
-      const { data: cands } = candIds.length
-        ? await db.from('candidate_profiles').select('user_id, full_name, email').in('user_id', candIds)
-        : { data: [] as any[] }
-      const candBy = new Map((cands || []).map(c => [c.user_id, c]))
-      return NextResponse.json({
-        applications: pageRows.map(a => {
-          const d: any = byId.get(a.id) || a
-          const c: any = a.candidate_id ? candBy.get(a.candidate_id) : null
-          return { ...d, candidate_name: c?.full_name || null, candidate_email: c?.email || '' }
-        }),
-        total: rows.length,
-        page,
-        totalPages: Math.max(1, Math.ceil(rows.length / PAGE_SIZE)),
-        filter: 'unopened-since-oct',
-        since: QUEUE_SINCE,
-      })
-    } catch (error: any) {
-      console.error('[Admin Applications filter]', error.message)
-      return NextResponse.json({ error: 'Failed to fetch applications' }, { status: 500 })
-    }
-  }
+  const appId = sp.get('appId')
+  if (appId) return detail(db, appId)
 
   try {
-    let query = db
-      .from('job_applications')
-      .select('id, job_id, candidate_id, status, applied_at, cover_letter, job_title, company', { count: 'exact' })
+    const L = await load(db)
+    const now = new Date()
+    const asked = sp.get('view') || LEGACY_FILTER[sp.get('filter') || ''] || 'all'
+    const view = ((APP_VIEWS as readonly string[]).includes(asked) ? asked : 'all') as AppView
+    const counts = Object.fromEntries(APP_VIEWS.map(v => [v, L.apps.filter(a => inView(a, v, L.ctx)).length])) as Record<AppView, number>
 
-    if (status) {
-      query = query.eq('status', status)
-    }
-    if (search) {
-      query = query.or(`job_title.ilike.%${search}%,company.ilike.%${search}%`)
-    }
+    const flt = { q: sp.get('q'), employer: sp.get('employer'), source: sp.get('source'), applied: sp.get('applied'), status: sp.get('status') }
+    const inThisView = L.apps.filter(a => inView(a, view, L.ctx))
+    const rows = inThisView.filter(a => matchesFilters(a, facts(a, L), flt, now))
 
-    const sortField = sort === 'job_title' ? 'job_title' : sort === 'company' ? 'company' : sort === 'status' ? 'status' : 'applied_at'
-    query = query.order(sortField, { ascending: dir === 'asc' }).range(from, to)
+    const sort = sp.get('sort') || 'applied'
+    const dir = sp.get('dir') === 'asc' ? 1 : sp.get('dir') === 'desc' ? -1 : (sort === 'applied' && isNotOpenedView(view) ? 1 : -1)
+    rows.sort((a, b) => {
+      const cmp = sort === 'candidate' ? (facts(a, L).name || '~').localeCompare(facts(b, L).name || '~')
+        : sort === 'opened' ? (a.viewed_at || '').localeCompare(b.viewed_at || '')
+        : a.applied_at.localeCompare(b.applied_at)
+      return cmp * dir || a.id.localeCompare(b.id)
+    })
 
-    const { data, count, error } = await query
-    if (error) throw error
-
-    // Get candidate names
-    const candidateIds = Array.from(new Set((data || []).map(a => a.candidate_id).filter(Boolean)))
-    let candidateMap: Record<string, { name: string; email: string }> = {}
-    if (candidateIds.length > 0) {
-      const { data: candidates } = await db
-        .from('candidate_profiles')
-        .select('user_id, full_name, email')
-        .in('user_id', candidateIds)
-      ;(candidates || []).forEach(c => {
-        candidateMap[c.user_id] = { name: c.full_name || 'Unknown', email: c.email || '' }
-      })
+    // Filter choices come from the view the person is in, most common first.
+    const tally = (pick: (a: FullApp) => string | null) => {
+      const m = new Map<string, number>()
+      inThisView.forEach(a => { const k = pick(a); if (k) m.set(k, (m.get(k) || 0) + 1) })
+      return Array.from(m.entries()).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([k]) => k)
     }
 
-    const applications = (data || []).map(a => ({
-      ...a,
-      candidate_name: candidateMap[a.candidate_id]?.name || 'Unknown',
-      candidate_email: candidateMap[a.candidate_id]?.email || '',
-    }))
-
-    // Stats
-    const [totalCount2, pendingCount, interviewCount, offeredCount] = await Promise.all([
-      db.from('job_applications').select('*', { count: 'exact', head: true }).then(r => r.count || 0),
-      db.from('job_applications').select('*', { count: 'exact', head: true }).eq('status', 'pending').then(r => r.count || 0),
-      db.from('job_applications').select('*', { count: 'exact', head: true }).eq('status', 'interview').then(r => r.count || 0),
-      db.from('job_applications').select('*', { count: 'exact', head: true }).eq('status', 'offered').then(r => r.count || 0),
-    ])
-
+    const all = sp.get('all') === '1'
+    const page = Math.max(1, parseInt(sp.get('page') || '1') || 1)
+    const totalPages = Math.max(1, Math.ceil(rows.length / PER_PAGE))
+    const shown = Math.min(page, totalPages)
     return NextResponse.json({
-      applications,
-      total: count || 0,
-      page,
-      totalPages: Math.ceil((count || 0) / PAGE_SIZE),
-      stats: {
-        total: totalCount2,
-        pending: pendingCount,
-        interview: interviewCount,
-        offered: offeredCount,
+      view,
+      rows: (all ? rows : rows.slice((shown - 1) * PER_PAGE, shown * PER_PAGE)).map(a => toRow(a, L, now)),
+      total: rows.length,
+      page: shown,
+      totalPages,
+      perPage: PER_PAGE,
+      counts,
+      options: {
+        employers: tally(a => facts(a, L).company),
+        sources: tally(a => facts(a, L).source),
+        statuses: tally(a => { const b = appBadge(a); return b === 'erased' || b === 'other' ? null : b }),
       },
     })
-  } catch (error: any) {
-    console.error('[Admin Applications]', error.message)
-    return NextResponse.json({ error: 'Failed to fetch applications' }, { status: 500 })
+  } catch (e: any) {
+    console.error('[admin/applications]', e?.message)
+    return NextResponse.json({ error: 'The applications could not be read' }, { status: 500 })
   }
 }
+
+async function detail(db: Db, appId: string) {
+  try {
+    const { data: a0, error } = await db.from('job_applications')
+      .select('id, job_id, candidate_id, status, viewed_at, applied_at, job_title, cv_url, cover_letter')
+      .eq('id', appId).maybeSingle()
+    if (error) throw error
+    if (!a0) return NextResponse.json({ error: 'Application not found' }, { status: 404 })
+    const a = a0 as FullApp
+    const now = new Date()
+    const [L, evRes, profRes] = await Promise.all([
+      load(db),
+      db.from('application_status_events').select('from_status, to_status, occurred_at').eq('application_id', appId).order('occurred_at', { ascending: true }),
+      a.candidate_id ? db.from('candidate_profiles').select('*').eq('user_id', a.candidate_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
+    ])
+    if (evRes.error) throw evRes.error
+    if (profRes.error) throw profRes.error
+    const row = toRow(a, L, now)
+    const job = L.fullJob.get(a.job_id) || null
+
+    // The candidate block, computed the way Users computes it.
+    let candidate = null
+    if (a.candidate_id) {
+      const p = profRes.data as any
+      const theirs = L.apps.filter(x => x.candidate_id === a.candidate_id)
+      candidate = {
+        completeness: p ? computeCompleteness(p, 'candidate').percent : null,
+        hasCv: row.hasCv,
+        hasPhoto: !!(p?.profile_picture_url || p?.dashboard_photo_url),
+        applied: theirs.length,
+        heardBack: theirs.filter(isResponse).length,
+      }
+    }
+
+    // The advert block. Applications are REAL ones (Q8), so they sit beside
+    // the not-opened count, which is real too.
+    let advert = null
+    if (job) {
+      const realOnJob = L.apps.filter(x => x.job_id === job.id && L.ctx.realIds.has(x.id))
+      const employerReal = L.apps.filter(x => L.ctx.realIds.has(x.id) && L.fullJob.get(x.job_id)?.employer_id === job.employer_id)
+      let lastOpened: string | null = null
+      for (const x of employerReal) if (x.viewed_at && (!lastOpened || x.viewed_at > lastOpened)) lastOpened = x.viewed_at
+      advert = {
+        id: job.id,
+        state: jobState(job.status),
+        reason: archiveReasonText(job),
+        applications: realOnJob.length,
+        notOpenedSinceOct: realOnJob.filter(x => L.ctx.queueIds.has(x.id)).length,
+        notOpenedBeforeOct: realOnJob.filter(x => x.applied_at < QUEUE_SINCE && applicationIsWaiting(x)).length,
+        lastOpened,
+        test: isTestApp(a, L.ctx),
+      }
+    }
+
+    return NextResponse.json({
+      application: row,
+      // Q5: the candidate's own words, or nothing. Erasure clears it.
+      coverLetter: a.candidate_id ? (a.cover_letter || '').trim() || null : null,
+      timeline: timeline(a, evRes.data || [], now),
+      candidate,
+      advert,
+    })
+  } catch (e: any) {
+    console.error('[admin/applications detail]', e?.message)
+    return NextResponse.json({ error: 'The application could not be read' }, { status: 500 })
+  }
+}
+

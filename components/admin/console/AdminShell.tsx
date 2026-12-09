@@ -129,7 +129,9 @@ export default function AdminShell({ name, email, children }: { name: string | n
               const Icon = item.icon
               const n = item.badge ? badges[item.badge] : undefined
               return (
-                <Link key={item.href} href={item.href} className={cx(s.ni, on && s.niOn)} aria-current={on ? 'page' : undefined}>
+                // The Applications badge counts Not opened since 1 Oct, so with a
+                // badge showing, the item opens that view (admin round 3).
+                <Link key={item.href} href={item.badge === 'applications' && typeof n === 'number' && n > 0 ? '/admin/applications?view=not-opened-since-oct' : item.href} className={cx(s.ni, on && s.niOn)} aria-current={on ? 'page' : undefined}>
                   <Icon size={17} strokeWidth={1.8} />
                   <span>{item.label}</span>
                   {typeof n === 'number' && n > 0 && (
