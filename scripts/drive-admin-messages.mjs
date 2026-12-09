@@ -86,8 +86,12 @@ async function fingerprint() {
 const browser = await chromium.launch()
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, extraHTTPHeaders: BYP, acceptDownloads: true })
 const page = await ctx.newPage()
+// Only requests sent while the page IS /admin/messages count: signing in lands on
+// the employer dashboard, which writes its own seen-stamp and fires the simulator.
 const writes = []
+let watching = false
 page.on('request', r => {
+  if (!watching || !new URL(page.url()).pathname.startsWith('/admin/messages')) return
   const u = r.url()
   if (!['GET', 'HEAD', 'OPTIONS'].includes(r.method()) && !u.includes('/auth/v1/') && (u.includes('/rest/v1/') || u.includes('/api/'))) writes.push(`${r.method()} ${u.split('?')[0]}`)
 })
@@ -162,6 +166,7 @@ try {
   await page.fill('#login-password', PASS)
   await page.keyboard.press('Enter')
   await page.waitForFunction(() => !location.pathname.includes('/login'), null, { timeout: 60000 })
+  watching = true
   await open()
   check('the preview admin reaches /admin/messages (landed, not redirected)', new URL(page.url()).pathname === '/admin/messages')
   const sub = await page.locator('[data-testid="msg-sub"]').textContent()
@@ -259,7 +264,7 @@ try {
     const p = await page.evaluate(() => ({
       reply: document.querySelector('[data-testid="panel-reply"]')?.textContent || '',
       kinds: [...document.querySelectorAll('[data-testid="bubble"]')].map(b => b.getAttribute('data-kind')),
-      autoText: document.querySelector('[data-testid="bubble"][data-kind="automatic"]')?.textContent || '',
+      autoText: document.querySelector('[data-testid="bubble"][data-kind="automatic"] > div')?.textContent || '',
       autoBorder: (() => { const b = document.querySelector('[data-testid="bubble"][data-kind="automatic"] > div'); return b ? getComputedStyle(b).borderTopStyle : '' })(),
       textareas: document.querySelectorAll('aside textarea, aside [contenteditable="true"]').length,
       readOnly: /Read-only/.test(document.querySelector('[data-testid="conv-panel"]')?.textContent || ''),
