@@ -5,7 +5,8 @@ import {
   QUEUE_SINCE, SIGNUP_TARGET, realApplications, weeklySignups, pace, funnel, placements,
   unopenedSinceOct, lastOpened, neverPostedDirect, medianHours, type CandRow, type EmployerRow,
 } from '@/lib/adminMetrics'
-import { findDuplicateGroups, parseHold, holdState } from '@/lib/duplicateHold'
+import { parseHold } from '@/lib/duplicateHold'
+import { waitingGroups } from '@/lib/adminDuplicates'
 
 export const dynamic = 'force-dynamic'
 
@@ -57,15 +58,13 @@ async function postedBySet(db: Db, jobs: { employer_id: string | null; is_recrui
   return s
 }
 
-/** Duplicate groups waiting for a decision, test accounts left out BEFORE grouping. */
+/**
+ * Duplicate groups waiting for a decision, test accounts left out BEFORE
+ * grouping. Since admin round 4 this IS /admin/duplicates' Waiting view: the
+ * same imported function, not a restatement of it.
+ */
 function duplicateGroupsWaiting(cands: any[], isTest: (id: string) => boolean): number {
-  const rows = cands.filter(c => !isTest(c.user_id))
-  const byId = new Map(rows.map(r => [r.user_id, r]))
-  const groups = findDuplicateGroups(rows.map(r => ({ user_id: r.user_id, full_name: r.full_name })))
-  return groups.filter(g => g.rows.some(gr => {
-    const s = holdState(parseHold(byId.get(gr.user_id)?.duplicate_hold), true)
-    return s === 'held' || s === 'flagged'
-  })).length
+  return waitingGroups(cands, isTest)
 }
 
 async function section(name: string, db: Db, url: URL) {
