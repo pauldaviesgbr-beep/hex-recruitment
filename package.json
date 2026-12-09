@@ -85,6 +85,7 @@
     "insights:prove": "npx tsx scripts/prove-insights-overview.ts",
     "adminmetrics:prove": "npx tsx scripts/prove-admin-metrics.ts",
     "adminjobs:prove": "npx tsx scripts/prove-admin-jobs.ts",
+    "adminapplications:prove": "npx tsx scripts/prove-admin-applications.ts",
     "nopreviewadmin:prove": "node scripts/prove-no-preview-admin.mjs",
     "salaryqualifier:prove": "npx tsx scripts/prove-salary-qualifier.ts",
     "signedimage:prove": "node scripts/prove-signed-image-fallback.mjs",

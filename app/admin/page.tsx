@@ -154,7 +154,7 @@ function QueueCard() {
       )}
       {q.state === 'ok' && q.data.unopened.count + q.data.neverPosted.length + q.data.duplicateGroups + q.data.flagged.reviews + q.data.flagged.reports > 0 && (
         <div className={s.q}>
-          <QueueRow testid="queue-unopened" hot href="/admin/applications?filter=unopened-since-oct" icon={<MailOpen size={16} strokeWidth={1.8} />}
+          <QueueRow testid="queue-unopened" hot href="/admin/applications?view=not-opened-since-oct" icon={<MailOpen size={16} strokeWidth={1.8} />}
             title={`${q.data.unopened.count} application${q.data.unopened.count === 1 ? '' : 's'} no employer has opened`}
             sub={<>Since 1 Oct: {q.data.unopened.byCompany.map(b => `${b.company.replace(/ Recruitment| Staffing/i, '')} ${b.n}`).join(' · ') || 'none'}.{q.data.unopened.lastOpened ? ` Last one opened ${shortDate(q.data.unopened.lastOpened)}.` : ''} Opened means the employer loaded their applicant list.</>}
             n={q.data.unopened.count} />
@@ -169,7 +169,7 @@ function QueueCard() {
             sub={`Reviews ${q.data.flagged.reviews} · reports ${q.data.flagged.reports}. Reports filed by test accounts left out.`}
             n={q.data.flagged.reviews + q.data.flagged.reports} />
           <div className={s.qcta}>
-            {q.data.unopened.count > 0 && <Link href="/admin/applications?filter=unopened-since-oct" className={cx(c.b, c.bP)} data-testid="see-unopened">See the {q.data.unopened.count} applications</Link>}
+            {q.data.unopened.count > 0 && <Link href="/admin/applications?view=not-opened-since-oct" className={cx(c.b, c.bP)} data-testid="see-unopened">See the {q.data.unopened.count} applications</Link>}
             <a href="#employers" className={cx(c.b, c.bO)}>Employers</a>
           </div>
         </div>

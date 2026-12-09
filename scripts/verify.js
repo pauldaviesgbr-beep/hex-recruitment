@@ -747,6 +747,12 @@ const ALL = [
   // stay off: no job-expiry cron, no validThrough, no Feature, no urgent, and
   // Mark filled never sets an application to hired. No database, fast tier.
   { name: 'adminjobs:prove', cmd: npm, args: ['run', 'adminjobs:prove'] },
+  // ADMIN APPLICATIONS (round 3): the badge comes from status AND opened; an
+  // erased candidate is in neither Not opened view; Not opened since 1 Oct IS
+  // the Overview's unopenedSinceOct; All + Test accounts = every application;
+  // the timeline shows only what is recorded; and the page never writes. No
+  // database, fast tier.
+  { name: 'adminapplications:prove', cmd: npm, args: ['run', 'adminapplications:prove'] },
   // THE PREVIEW-ONLY ADMIN MUST BE GONE BEFORE ANY MERGE (Paul's condition,
   // 7 Dec 2026). Marked slow so it runs only in the full pre-merge verify:
   // pushes work while the branch needs the preview admin, and the run that

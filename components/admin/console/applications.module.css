@@ -1,0 +1,23 @@
+/* Applications (admin round 3). Shared pieces in console, users and jobs .module.css. */
+
+/* An erased candidate: a grey dash, never initials (there is no name). (0,2,0) beats .av. */
+.avErased.avErased { background: var(--line2); color: var(--faint); border: 1px solid var(--line); }
+
+/* The candidate cell: name, then "Candidate · CV". Capped so the advert column keeps its room. */
+.cand { min-width: 0; max-width: 260px; }
+.cand > b, .cand > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The panel's timeline: a dot per line, the date on the right. */
+.tl { display: flex; flex-direction: column; }
+.tlRow { position: relative; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0 6px 18px; font-size: 13px; line-height: 1.4; }
+.tlRow::before { content: ""; position: absolute; left: 2px; top: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); }
+.tlRow b { font-weight: 500; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.tlRow span { flex: none; font-size: 12px; color: var(--mute); text-align: right; max-width: 55%; }
+.tlAmber::before { background: var(--amber); }
+.tlAmber b { color: var(--amber); }
+.tlFaint::before { background: var(--faint); }
+.tlFaint b { color: var(--mute); font-weight: 400; }
+.tlFaint span { flex: 1 1 auto; text-align: right; }
+
+/* The cover letter: the candidate's own words, kept as they typed them. */
+.letter { margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #FAFBFC; font-size: 13px; line-height: 1.55; color: var(--ink2); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow-y: auto; }
