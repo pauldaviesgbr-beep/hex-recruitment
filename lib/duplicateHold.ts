@@ -81,8 +81,27 @@ export interface DuplicateHold {
   releasedAt: string | null
   /** ISO a human decided. */
   reviewedAt: string | null
-  /** 'different' keeps both visible forever; 'same' leaves this one hidden. */
-  verdict: 'different' | 'same' | null
+  /**
+   * 'different' keeps both visible forever; 'same' leaves this one hidden;
+   * 'kept' (admin round 4, 9 Dec 2026) is "same person, and THIS is the
+   * profile we keep" — written on the remaining profile when a half-decided
+   * group is closed. It never hides anybody and never changes visibility.
+   */
+  verdict: Verdict | null
+  /**
+   * The admin who decided (admin round 4). OPTIONAL ON PURPOSE: it exists only
+   * on decisions made from 9 Dec 2026, and records written before then — the
+   * hold at signup, the release, the August decision — must parse and
+   * round-trip exactly as they always have, with no new keys appearing in
+   * them. Absent means "not recorded", never "nobody".
+   */
+  decidedBy?: string | null
+  /**
+   * is_discoverable at the moment of the decision, so Undo can put it back
+   * exactly. Optional for the same reason; absent or null means it was not
+   * recorded, and Undo then leaves visibility alone and says so.
+   */
+  visibleBefore?: boolean | null
   /** The user_id this row looks like. */
   matchedUserId: string | null
   /**
@@ -121,6 +140,12 @@ export interface DuplicateHold {
 export type NotCheckedReason =
   | 'lookup-failed'    // the query errored or threw
 
+export type Verdict = 'different' | 'same' | 'kept'
+const VERDICTS: readonly Verdict[] = ['different', 'same', 'kept']
+
+// EMPTY_HOLD deliberately carries NEITHER new optional field. markHeld and
+// applyDuplicateHold's not-checked record both spread it, and the record they
+// write at signup must keep exactly the shape it had before round 4.
 export const EMPTY_HOLD: DuplicateHold = {
   heldAt: null, releasedAt: null, reviewedAt: null, verdict: null, matchedUserId: null,
   notCheckedAt: null, notCheckedReason: null,
@@ -130,11 +155,19 @@ export function parseHold(raw: unknown): DuplicateHold {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...EMPTY_HOLD }
   const r = raw as Record<string, unknown>
   const iso = (v: unknown) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? v : null)
+  // The two round-4 fields are carried ONLY when the stored record has them.
+  // Every writer spreads a parsed record (markReviewed, markReleased, the
+  // undo), so a field parseHold dropped would be erased by the next write;
+  // and a field it ADDED to an old record would change that record's shape on
+  // the next write. Present-only satisfies both.
+  const extra: Pick<DuplicateHold, 'decidedBy' | 'visibleBefore'> = {}
+  if ('decidedBy' in r) extra.decidedBy = typeof r.decidedBy === 'string' && r.decidedBy ? r.decidedBy : null
+  if ('visibleBefore' in r) extra.visibleBefore = typeof r.visibleBefore === 'boolean' ? r.visibleBefore : null
   return {
     heldAt: iso(r.heldAt),
     releasedAt: iso(r.releasedAt),
     reviewedAt: iso(r.reviewedAt),
-    verdict: r.verdict === 'different' || r.verdict === 'same' ? r.verdict : null,
+    verdict: VERDICTS.includes(r.verdict as Verdict) ? (r.verdict as Verdict) : null,
     matchedUserId: typeof r.matchedUserId === 'string' ? r.matchedUserId : null,
     notCheckedAt: iso(r.notCheckedAt),
     // An unrecognised reason degrades to null rather than passing through.
@@ -143,6 +176,7 @@ export function parseHold(raw: unknown): DuplicateHold {
     // also quietly absorbs the two retired reasons if any row ever carries
     // one — none does, because they were never shipped.
     notCheckedReason: r.notCheckedReason === 'lookup-failed' ? r.notCheckedReason : null,
+    ...extra,
   }
 }
 
@@ -192,10 +226,28 @@ export function markReleased(current: DuplicateHold, now: Date = new Date()): Du
 
 export function markReviewed(
   current: DuplicateHold,
-  verdict: 'different' | 'same',
+  verdict: Verdict,
   now: Date = new Date(),
+  /** Round 4: who decided, and visibility at that moment. Both recorded on every new decision. */
+  record?: { decidedBy: string | null; visibleBefore: boolean | null },
 ): DuplicateHold {
-  return { ...current, reviewedAt: now.toISOString(), verdict }
+  const next: DuplicateHold = { ...current, reviewedAt: now.toISOString(), verdict }
+  if (record) { next.decidedBy = record.decidedBy; next.visibleBefore = record.visibleBefore }
+  return next
+}
+
+/**
+ * The record after an Undo: unresolved again, with the round-4 fields gone.
+ *
+ * It was HELD when it was decided, so undo puts it back to held — with its
+ * ORIGINAL heldAt, so the seven days run from the real start rather than being
+ * silently extended by a mis-click. Anything else returns to no record at all
+ * (flagged), exactly as the route always did.
+ */
+export function markUndone(current: DuplicateHold): DuplicateHold | null {
+  if (!(current.heldAt && !current.releasedAt)) return null
+  const { decidedBy: _d, visibleBefore: _v, ...rest } = current
+  return { ...rest, reviewedAt: null, verdict: null }
 }
 
 /**

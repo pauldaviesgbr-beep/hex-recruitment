@@ -753,6 +753,12 @@ const ALL = [
   // the timeline shows only what is recorded; and the page never writes. No
   // database, fast tier.
   { name: 'adminapplications:prove', cmd: npm, args: ['run', 'adminapplications:prove'] },
+  // ADMIN DUPLICATES (round 4): a hold record written before round 4 parses,
+  // releases and blocks exactly as before and grows no new key; 'kept' hides
+  // nobody; "Different people" un-hides only what the check itself hid;
+  // Waiting IS the Overview's count; the badge reads is_discoverable; and the
+  // suggestion lines are the ones Paul approved. No database, fast tier.
+  { name: 'adminduplicates:prove', cmd: npm, args: ['run', 'adminduplicates:prove'] },
   // THE PREVIEW-ONLY ADMIN MUST BE GONE BEFORE ANY MERGE (Paul's condition,
   // 7 Dec 2026). Marked slow so it runs only in the full pre-merge verify:
   // pushes work while the branch needs the preview admin, and the run that
