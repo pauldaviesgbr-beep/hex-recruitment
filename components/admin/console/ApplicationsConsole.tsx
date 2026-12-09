@@ -22,7 +22,6 @@ import {
   FileText, SlidersHorizontal, ArrowUpDown, Link2, Copy, Users as UsersIcon, Briefcase,
 } from 'lucide-react'
 import { useAdminToken } from '@/lib/admin-context'
-import SignedLink from '@/components/SignedLink'
 import { useAdminFetch, Failed, Empty, Skeleton, cx, initials, shortDate, useDismiss, consoleStyles as c } from './ui'
 import u from './users.module.css'
 import j from './jobs.module.css'
@@ -47,6 +46,7 @@ interface Line { key: string; title: string; at: string | null; note: string | n
 interface Detail {
   application: Row
   coverLetter: string | null
+  cvSignedUrl: string | null
   timeline: Line[]
   candidate: { completeness: number | null; hasCv: boolean; hasPhoto: boolean; applied: number; heardBack: number } | null
   advert: { id: string; state: 'live' | 'archived' | 'filled'; reason: string | null; applications: number; notOpenedSinceOct: number; notOpenedBeforeOct: number; lastOpened: string | null; test: boolean } | null
@@ -218,6 +218,15 @@ export default function ApplicationsConsole() {
       say(`${plural(emails.length, 'email')} copied${tail ? ` · ${tail}` : ''}`)
     } catch { say('Copying isn’t allowed here, so nothing was copied.') }
   }
+  // The CV is signed by the server. The tab is opened first, inside the click,
+  // so a pop-up blocker allows it; it is closed again if signing fails.
+  const openCv = async (appId: string) => {
+    const w = window.open('about:blank', '_blank')
+    const r = await fetch(`/api/admin/applications?appId=${appId}&cv=1`, { headers: { authorization: `Bearer ${token}` } }).catch(() => null)
+    const res = r ? await r.json().catch(() => null) : null
+    if (r && r.ok && res?.url) { if (w) w.location.href = res.url; else window.location.href = res.url }
+    else { w?.close(); say('The CV couldn’t be opened.') }
+  }
   const exportAll = async () => {
     const p = new URLSearchParams(listUrl.split('?')[1]); p.set('all', '1')
     const r = await fetch(`/api/admin/applications?${p.toString()}`, { headers: { authorization: `Bearer ${token}` } }).catch(() => null)
@@ -288,7 +297,7 @@ export default function ApplicationsConsole() {
         ? <button type="button" onClick={() => { close(); router.push(`/admin/users/${r.candidateId}`) }}>Open candidate</button>
         : <button type="button" disabled>Open candidate · account erased</button>}
       <button type="button" onClick={() => { close(); router.push(`/admin/jobs/${r.jobId}`) }}>Open advert</button>
-      {r.cvUrl && <SignedLink src={r.cvUrl} className={j.menuA} onClick={close}>View CV</SignedLink>}
+      {r.cvUrl && <button type="button" onClick={() => { close(); openCv(r.id) }}>View CV</button>}
     </>)}</Dropdown>
   )
   const sourceLine = (s: Source) => <span className={s === 'employer' ? j.srcEmp : j.srcImp}>{SOURCE_LINE[s]}</span>
@@ -451,7 +460,7 @@ export default function ApplicationsConsole() {
         <span><kbd className={c.kbd}>Esc</kbd> close</span>
       </div>
 
-      {selected.size > 0 && (
+      {selected.size > 0 && !openId && (
         <div className={u.bulk} role="toolbar" aria-label="Selected applications" data-testid="bulk-bar">
           <span className={u.bulkN}>{selected.size}</span>
           <span className={u.bulkTx}>selected</span>
@@ -461,7 +470,7 @@ export default function ApplicationsConsole() {
         </div>
       )}
 
-      {toast && (
+      {toast && !openId && (
         <div className={c.toast} role="status" style={selected.size > 0 ? { bottom: 'calc(84px + var(--consent-h, 0px))' } : undefined} data-testid="toast">
           <span>{toast.text}</span>
         </div>
@@ -567,9 +576,9 @@ function AppPanel({ id, onClose }: { id: string; onClose: () => void }) {
               <button type="button" className={cx(c.b, c.bO)} disabled={!ap.candidateId} onClick={() => ap.candidateId && router.push(`/admin/users/${ap.candidateId}`)} data-testid="panel-candidate"><UsersIcon size={15} /> Open candidate</button>
               <button type="button" className={cx(c.b, c.bO)} onClick={() => router.push(`/admin/jobs/${ap.jobId}`)} data-testid="panel-advert"><Briefcase size={15} /> Open advert</button>
               <span className={u.sp} />
-              {ap.cvUrl
-                ? <SignedLink src={ap.cvUrl} className={cx(c.b, c.bP)}><FileText size={15} /> View CV</SignedLink>
-                : <button type="button" className={cx(c.b, c.bP)} disabled>{ap.hasCv ? 'CV built on Thrive' : 'No CV'}</button>}
+              {d.cvSignedUrl
+                ? <a className={cx(c.b, c.bP)} href={d.cvSignedUrl} target="_blank" rel="noopener noreferrer" data-testid="panel-cv"><FileText size={15} /> View CV</a>
+                : <button type="button" className={cx(c.b, c.bP)} disabled data-testid="panel-cv">{ap.cvUrl ? 'CV couldn’t be opened' : ap.hasCv ? 'CV built on Thrive' : 'No CV'}</button>}
             </div>
           </>
         )}

@@ -3,6 +3,7 @@ import { verifyAdmin, createAdminClient } from '@/lib/admin'
 import { fetchAll } from '@/lib/adminData'
 import { loadTestAccounts } from '@/lib/adminTestAccounts'
 import { computeCompleteness } from '@/lib/profileCompleteness'
+import { extractPath } from '@/lib/storagePath'
 import { isResponse, type AppRow, type JobRow } from '@/lib/adminMetrics'
 import { applicationIsWaiting } from '@/lib/insightsOverview'
 import { importOwners, jobSource, jobState, archiveReasonText, type AdminJobRow } from '@/lib/adminJobs'
@@ -32,6 +33,20 @@ interface Cand { user_id: string; full_name: string | null; email: string | null
 
 const JOB_COLS = 'id, title, company, location, status, posted_at, created_at, views, category, employer_id, ' +
   'is_recruiter_posting, source_url, archive_reason, archive_note, filled_application_id'
+
+// THE CV IS SIGNED HERE, NOT IN THE BROWSER. Signing in the browser uses the
+// signed-in admin's own session, which need not reach the CV bucket, and a
+// link that fails to sign renders nothing at all — the button just vanished
+// in the first drive. The admin client signs it; a failure is said out loud.
+async function signCv(db: Db, raw: string | null): Promise<string | null> {
+  if (!raw) return null
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
+  if (raw.startsWith('http') && !raw.includes(base)) return raw
+  const path = extractPath(raw)
+  if (!path) return null
+  const { data, error } = await db.storage.from('profiles').createSignedUrl(path, 3600)
+  return error || !data?.signedUrl ? null : data.signedUrl
+}
 
 async function load(db: Db) {
   const [test, jobs, apps, cands, cvs] = await Promise.all([
@@ -95,6 +110,7 @@ export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams
   const db = createAdminClient(token)
   const appId = sp.get('appId')
+  if (appId && sp.get('cv') === '1') return cvLink(db, appId)
   if (appId) return detail(db, appId)
 
   try {
@@ -148,6 +164,26 @@ export async function GET(req: Request) {
   }
 }
 
+/** The row's "View CV": one signed link, nothing else. */
+async function cvLink(db: Db, appId: string) {
+  try {
+    const { data: a, error } = await db.from('job_applications').select('candidate_id, cv_url').eq('id', appId).maybeSingle()
+    if (error) throw error
+    if (!a || !a.candidate_id) return NextResponse.json({ error: 'No CV' }, { status: 404 })
+    let raw = a.cv_url as string | null
+    if (!raw) {
+      const { data: p } = await db.from('candidate_profiles').select('cv_url').eq('user_id', a.candidate_id).maybeSingle()
+      raw = (p?.cv_url as string | null) || null
+    }
+    const url = await signCv(db, raw)
+    if (!url) return NextResponse.json({ error: 'The CV could not be opened' }, { status: 404 })
+    return NextResponse.json({ url })
+  } catch (e: any) {
+    console.error('[admin/applications cv]', e?.message)
+    return NextResponse.json({ error: 'The CV could not be opened' }, { status: 500 })
+  }
+}
+
 async function detail(db: Db, appId: string) {
   try {
     const { data: a0, error } = await db.from('job_applications')
@@ -186,9 +222,12 @@ async function detail(db: Db, appId: string) {
     let advert = null
     if (job) {
       const realOnJob = L.apps.filter(x => x.job_id === job.id && L.ctx.realIds.has(x.id))
-      const employerReal = L.apps.filter(x => L.ctx.realIds.has(x.id) && L.fullJob.get(x.job_id)?.employer_id === job.employer_id)
+      // Every application on this employer's adverts except test accounts. An
+      // erased candidate's application counts: opening it was the employer's act
+      // (Goldenkeys' last opening, 26 Aug, is one).
+      const employerApps = L.apps.filter(x => !isTestApp(x, L.ctx) && L.fullJob.get(x.job_id)?.employer_id === job.employer_id)
       let lastOpened: string | null = null
-      for (const x of employerReal) if (x.viewed_at && (!lastOpened || x.viewed_at > lastOpened)) lastOpened = x.viewed_at
+      for (const x of employerApps) if (x.viewed_at && (!lastOpened || x.viewed_at > lastOpened)) lastOpened = x.viewed_at
       advert = {
         id: job.id,
         state: jobState(job.status),
@@ -201,8 +240,10 @@ async function detail(db: Db, appId: string) {
       }
     }
 
+    const cvSignedUrl = await signCv(db, row.cvUrl)
     return NextResponse.json({
       application: row,
+      cvSignedUrl,
       // Q5: the candidate's own words, or nothing. Erasure clears it.
       coverLetter: a.candidate_id ? (a.cover_letter || '').trim() || null : null,
       timeline: timeline(a, evRes.data || [], now),
