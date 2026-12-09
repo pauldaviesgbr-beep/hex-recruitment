@@ -363,12 +363,12 @@ export default function MessagesConsole() {
                   <span>{plural(data.total, 'conversation')}, {sortLabel}</span>
                 </div>
                 {rows.map(r => (
-                  <div key={r.id} className={cx(u.card, m.card)} onClick={() => openConv(r.id)} data-testid="msg-card">
+                  <div key={r.id} className={cx(u.card, m.card)} onClick={() => openConv(r.id)} data-testid="msg-card" data-conv-id={r.id}>
                     <Avatar r={r} />
                     <div className={u.tx}>
                       <b className={r.erased ? c.faint : undefined}>{candName(r)} <span className={m.arrow}>&rarr;</span> {r.employer || 'Unknown employer'}{r.test && <span className={c.prop}>TEST</span>}</b>
-                      <span className={u.l}>{advertTitle(r)}</span>
-                      <span className={u.l}><span className={c.faint}>{countsLine(r)}</span> · <ReplyStatus r={r} short /></span>
+                      <span className={u.l} data-testid="advert-title">{advertTitle(r)}</span>
+                      <span className={u.l}><span className={c.faint} data-testid="counts-line">{countsLine(r)}</span> · <ReplyStatus r={r} short /></span>
                     </div>
                     <span onClick={e => e.stopPropagation()}>{rowMenu(r)}</span>
                   </div>

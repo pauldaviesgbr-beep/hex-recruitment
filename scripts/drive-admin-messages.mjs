@@ -92,7 +92,7 @@ page.on('request', r => {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(r.method()) && !u.includes('/auth/v1/') && (u.includes('/rest/v1/') || u.includes('/api/'))) writes.push(`${r.method()} ${u.split('?')[0]}`)
 })
 let failList = false, emptyNoReply = false
-await page.route('**/api/admin/messages?**', async route => {
+await page.route(url => url.pathname === '/api/admin/messages', async route => {
   const u = route.request().url()
   if (u.includes('conversationId=')) return route.continue()
   if (failList) return route.abort()
@@ -215,7 +215,7 @@ try {
     const key = cv => cv.participant_1_role === 'candidate' ? `${cv.participant_1}|${cv.participant_2}` : `${cv.participant_2}|${cv.participant_1}`
     const n = new Map(); convs.forEach(cv => n.set(key(cv), (n.get(key(cv)) || 0) + 1))
     const multi = convs.filter(cv => n.get(key(cv)) > 1 && (cv.related_job_title || '').includes('–'))
-    const sample = multi.find(cv => /keith/i.test('')) || multi[0]
+    const sample = multi[0]
     if (!sample) note('Q4: no candidate has two conversations with one employer and an en dash title; not checkable')
     else {
       await open(`?view=all&q=`)
@@ -279,7 +279,6 @@ try {
   await open()
   const nr = (await rowsOnPage()).slice(0, 3)
   for (const r of nr) {
-    await open(`/${r.id}`.replace(/^/, '').length ? '' : '')
     await page.goto(`${BASE}/admin/messages/${r.id}?view=no-reply`, { waitUntil: 'domcontentloaded' })
     await page.waitForFunction(() => !!document.querySelector('[data-testid="no-reply-note"]') || /didn.t load/.test(document.body.innerText), null, { timeout: 60000 })
     const p = await page.evaluate(() => ({
