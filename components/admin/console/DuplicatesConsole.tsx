@@ -55,7 +55,7 @@ const COUNT_WORD = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six']
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const CV_TEXT = { file: 'CV', built: 'CV built on Thrive', none: 'No CV' }
 const REASON: Record<Unchecked['reason'], string> = {
-  'one-word': 'Only one usable word in the name, so it can’t be matched. It drops off this list when they complete their name.',
+  'one-word': 'Fewer than two usable words in the name (single letters don’t count), so it can’t be matched. It drops off this list when they complete their name.',
   'non-latin': 'Our matcher only reads Latin letters, so it can’t key this name. Nothing they can change.',
   'no-name': 'No name on the profile yet.',
   'lookup-failed': 'The check couldn’t run when they signed up.',
