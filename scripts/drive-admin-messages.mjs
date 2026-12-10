@@ -87,7 +87,7 @@ const browser = await chromium.launch()
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, extraHTTPHeaders: BYP, acceptDownloads: true })
 const page = await ctx.newPage()
 // Only requests sent while the page IS /admin/messages count: signing in lands on
-// the employer dashboard, which writes its own seen-stamp and fires the simulator.
+// the employer dashboard, which writes its own seen-stamp.
 const writes = []
 let watching = false
 page.on('request', r => {

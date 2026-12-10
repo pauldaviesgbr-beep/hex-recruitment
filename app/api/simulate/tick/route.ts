@@ -3,7 +3,7 @@ import { runSimulatorTick } from '@/lib/simulator'
 
 // Cron-style entry into the simulator. Authenticated by a Bearer secret so it
 // can be poked by a Vercel deploy hook or any external scheduler. The actual
-// tick logic lives in lib/simulator.ts and is shared with /api/simulate/run.
+// tick logic lives in lib/simulator.ts.
 
 const CRON_SECRET = process.env.CRON_SECRET
 

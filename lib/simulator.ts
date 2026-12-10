@@ -1,12 +1,10 @@
 import { createClient } from '@supabase/supabase-js'
 
 // ─── Simulator core ──────────────────────────────────────────────────────────
-// Shared by:
-//   - /api/simulate/tick  (cron-style entry, Bearer-secret auth — kept around
-//     so a deploy hook or external scheduler can still trigger it)
-//   - /api/simulate/run   (employer-session entry, fired from the employer
-//     dashboard on mount so the simulator feels live without needing a cron;
-//     Hobby plan only allows daily crons)
+// Used by /api/simulate/tick only (cron-style entry, Bearer-secret auth; no
+// cron or workflow calls it). The employer dashboard used to fire it on every
+// load through /api/simulate/run; that route and the call were removed in
+// Dec 2026, so nothing runs this unless somebody calls tick by hand.
 //
 // Picks up any activity on active jobs and has the fake "sim" candidates
 // respond on a realistic delay:
