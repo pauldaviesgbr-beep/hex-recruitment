@@ -759,6 +759,7 @@ const ALL = [
   // Waiting IS the Overview's count; the badge reads is_discoverable; and the
   // suggestion lines are the ones Paul approved. No database, fast tier.
   { name: 'adminduplicates:prove', cmd: npm, args: ['run', 'adminduplicates:prove'] },
+  { name: 'adminmessages:prove', cmd: npm, args: ['run', 'adminmessages:prove'] },
   // THE PREVIEW-ONLY ADMIN MUST BE GONE BEFORE ANY MERGE (Paul's condition,
   // 7 Dec 2026). Marked slow so it runs only in the full pre-merge verify:
   // pushes work while the branch needs the preview admin, and the run that
