@@ -14,7 +14,7 @@
 // PushPriming, PushToggle). The count is always too low, so this stops the
 // fourth arriving next month.
 //
-// ── THE TWO THAT ARE ALLOWED, AND WHY THEY ARE NOT EXCEPTIONS-BY-HABIT ───
+// ── THE THREE THAT ARE ALLOWED, AND WHY THEY ARE NOT EXCEPTIONS-BY-HABIT ───
 //
 //   /reset-password  — "opened in a different browser or device". Here the
 //                      browser distinction IS the cause being explained; a
@@ -22,8 +22,13 @@
 //                      Blurring it would make a correct explanation vague.
 //   /privacy-policy  — "browser type" in the list of data collected. That
 //                      is what the data is called.
+//   admin Delivery   — "Pushes go only to people who turned on notifications
+//                      in a browser." Paul's wording (round 7, 11 Dec 2026):
+//                      push_log is WEB push only and the iOS app has none, so
+//                      the browser distinction is the fact being stated. An
+//                      admin-only line.
 //
-// Both are allow-listed BY PATH, so a new "browser" sentence anywhere else
+// All are allow-listed BY PATH, so a new "browser" sentence anywhere else
 // goes red and has to argue for itself.
 //
 // ── WHAT IT SEARCHES, AND WHAT IT DELIBERATELY DOES NOT ──────────────────
@@ -40,6 +45,7 @@ import { join, sep } from 'node:path'
 const ALLOWED = [
   'app/reset-password/page.tsx',
   'app/privacy-policy/page.tsx',
+  'components/admin/console/DeliveryConsole.tsx',
 ]
 
 const walk = (d, out = []) => {
@@ -96,7 +102,7 @@ for (const f of files) {
 // silent pass on nothing is exactly what this is meant to prevent.
 check('the sweep actually read the components', scanned > 100, `${scanned} files`)
 check('no user-facing copy calls the app a browser', offenders.length === 0,
-  offenders.length ? `${offenders.length} found` : 'none outside the two allow-listed files')
+  offenders.length ? `${offenders.length} found` : `none outside the ${ALLOWED.length} allow-listed files`)
 for (const o of offenders) console.log('        ' + o)
 
 console.log('')
