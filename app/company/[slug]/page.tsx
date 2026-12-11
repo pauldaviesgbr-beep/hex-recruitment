@@ -180,16 +180,25 @@ export default function CompanyPage() {
   }
 
   const handleHelpful = async (reviewId: string) => {
+    if (!currentUserId) return
     const review = reviews.find(r => r.id === reviewId)
     if (!review) return
     const newCount = review.helpfulCount + 1
     setReviews(prev =>
       prev.map(r => r.id === reviewId ? { ...r, helpfulCount: newCount } : r)
     )
-    await supabase
-      .from('company_reviews')
-      .update({ helpful_count: newCount })
-      .eq('id', reviewId)
+    // A VOTE ROW, NOT A COUNT. The database keeps helpful_count equal to the
+    // number of vote rows, so a click with no vote behind it cannot move it, and
+    // this page may no longer write the count directly. A second vote by the same
+    // person is refused (one per review), and the number goes back.
+    const { error } = await supabase
+      .from('review_helpful_votes')
+      .insert({ review_id: reviewId, user_id: currentUserId })
+    if (error) {
+      setReviews(prev =>
+        prev.map(r => r.id === reviewId ? { ...r, helpfulCount: review.helpfulCount } : r)
+      )
+    }
   }
 
   if (loading) {
@@ -494,16 +503,26 @@ function EmployerResponseBlock({
     if (!text.trim()) { setError('Response cannot be empty'); return }
     setSaving(true)
     setError('')
-    const { error: dbErr } = await supabase
-      .from('company_reviews')
-      .update({
-        employer_response: text.trim(),
-        employer_response_at: new Date().toISOString(),
+    // THROUGH THE SERVER, which checks you own this company. The direct table
+    // write that was here matched no row (only the reviewer may update a review)
+    // and reported success while saving nothing.
+    let failed = 'Your reply did not save. Please try again.'
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const res = await fetch('/api/reviews/respond', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
+        body: JSON.stringify({ reviewId: review.id, text: text.trim() }),
       })
-      .eq('id', review.id)
+      if (res.ok) failed = ''
+      else if (res.status === 409) failed = 'This review already has a reply.'
+      else if (res.status === 403) failed = 'Only the company that was reviewed can reply.'
+      else if (res.status === 401) failed = 'Please sign in again to reply.'
+      else if (res.status === 400) failed = 'Replies can be up to 2,000 characters.'
+    } catch {}
     setSaving(false)
-    if (dbErr) {
-      setError(dbErr.message || 'Failed to post response')
+    if (failed) {
+      setError(failed)
       return
     }
     setEditing(false)

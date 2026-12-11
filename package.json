@@ -20,6 +20,7 @@
     "assertchanged:prove": "node scripts/prove-assert-changed.mjs",
     "rlsprobe:prove": "node scripts/prove-rls-probe.mjs",
     "messageslock:prove": "node scripts/prove-messages-update-locked.mjs --expect=closed",
+    "reviewslock:prove": "node scripts/prove-reviews-locked.mjs --expect=closed",
     "fixtureguard:prove": "npx tsx scripts/prove-fixture-guard.ts",
     "unmerged": "node scripts/unmerged.js",
     "emails:prove": "npx tsx scripts/render-activation-emails.ts",

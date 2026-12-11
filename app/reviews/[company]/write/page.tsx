@@ -229,9 +229,26 @@ export default function WriteReviewPage() {
 
     if (isEditing && existingReview) {
       // Update existing
+      // ONLY THE REVIEWER'S OWN WORDS AND RATINGS. The database lets a reviewer
+      // change nothing else on a review (company, name, badges, counts, dates),
+      // so the insert payload would be refused here. Same list as the grant.
+      const editable = {
+        overall_rating: payload.overall_rating,
+        pros: payload.pros,
+        cons: payload.cons,
+        review_title: payload.review_title,
+        job_title: payload.job_title,
+        employment_status: payload.employment_status,
+        recommend_to_friend: payload.recommend_to_friend,
+        work_life_balance: payload.work_life_balance,
+        career_progression: payload.career_progression,
+        management: payload.management,
+        salary_benefits: payload.salary_benefits,
+        culture: payload.culture,
+      }
       const result = await supabase
         .from('company_reviews')
-        .update(payload)
+        .update(editable)
         .eq('id', existingReview.id)
 
       error = result.error
