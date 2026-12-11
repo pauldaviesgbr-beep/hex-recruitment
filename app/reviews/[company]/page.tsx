@@ -152,19 +152,18 @@ export default function CompanyReviewsPage() {
       prev.map(r => r.id === reviewId ? { ...r, helpful_count: r.helpful_count + 1 } : r)
     )
 
-    // Insert vote record
-    await supabase.from('review_helpful_votes').insert({
+    // Insert the vote. The database keeps helpful_count equal to the number of
+    // vote rows, so the page no longer writes the count itself (it may not). If
+    // the vote is refused (already voted), the number goes back.
+    const { error } = await supabase.from('review_helpful_votes').insert({
       review_id: reviewId,
       user_id: currentUserId,
     })
-
-    // Increment count on the review
-    const review = reviews.find(r => r.id === reviewId)
-    if (review) {
-      await supabase
-        .from('company_reviews')
-        .update({ helpful_count: review.helpful_count + 1 })
-        .eq('id', reviewId)
+    if (error) {
+      setVotedReviewIds(prev => { const next = new Set(prev); next.delete(reviewId); return next })
+      setReviews(prev =>
+        prev.map(r => r.id === reviewId ? { ...r, helpful_count: Math.max(0, r.helpful_count - 1) } : r)
+      )
     }
   }
 
