@@ -631,7 +631,7 @@ function History({ d }: { d: Detail }) {
 
 // ── dialogs ─────────────────────────────────────────────────────────────────
 
-function DialogShell({ title, body, children, foot, onCancel, labelId }: { title: string; body: React.ReactNode; children?: React.ReactNode; foot: React.ReactNode; onCancel: () => void; labelId: string }) {
+export function DialogShell({ title, body, children, foot, onCancel, labelId }: { title: string; body: React.ReactNode; children?: React.ReactNode; foot: React.ReactNode; onCancel: () => void; labelId: string }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => { ref.current?.querySelector<HTMLElement>('input, button')?.focus() }, [])
   return (

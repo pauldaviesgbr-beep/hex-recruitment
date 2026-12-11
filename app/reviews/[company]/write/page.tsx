@@ -307,6 +307,12 @@ export default function WriteReviewPage() {
             </Link>
             <h1 className={styles.topBarTitle}>Write a Review</h1>
             <p className={styles.topBarCompany}>{companyName}</p>
+            {/* Admin round 6 (Paul's Q4): the reviewer still sees their own hidden
+                review, with one plain line. No email, no notification. Nobody
+                else can read it (the SELECT policy). */}
+            {existingReview?.hidden_at && (
+              <p className={styles.topBarCompany} data-testid="review-hidden-line">Thrive has hidden this review from the company page.</p>
+            )}
           </div>
         </div>
         <div className={styles.container}>
