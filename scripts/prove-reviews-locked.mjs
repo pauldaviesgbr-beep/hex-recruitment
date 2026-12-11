@@ -82,7 +82,9 @@ const [R] = await sr('company_reviews', {
   }),
 })
 const COLS = ['company_name', 'employer_id', 'overall_rating', 'pros', 'cons', 'review_title', 'job_title', 'employment_status',
-  'is_verified', 'is_flagged', 'helpful_count', 'employer_response', 'employer_response_at', 'reviewer_name', 'created_at']
+  'is_verified', 'is_flagged', 'helpful_count', 'employer_response', 'employer_response_at', 'reviewer_name', 'created_at',
+  // Admin round 6: the hide columns. Not in the update grant, so never the reviewer's.
+  'hidden_at', 'hidden_reason', 'hidden_note', 'hidden_by']
 const ORIGINAL = Object.fromEntries(COLS.map(k => [k, R[k]]))
 const rowNow = async () => (await sr(`company_reviews?select=*&id=eq.${R.id}`))[0]
 const restore = async () => { await sr(`company_reviews?id=eq.${R.id}`, { method: 'PATCH', body: JSON.stringify(ORIGINAL) }) }
@@ -111,6 +113,20 @@ try {
   await probe({ label: 'reviewer backdates it (created_at)', who: cand, payload: { created_at: '2020-01-01T00:00:00Z' }, want: other })
   await probe({ label: 'reviewer changes the name shown (reviewer_name)', who: cand, payload: { reviewer_name: `${RUN} NAME` }, want: other })
   await probe({ label: 'reviewer smuggles is_verified alongside their words', who: cand, payload: { pros: `${RUN} pros EDITED`, is_verified: true }, want: other })
+  if (!hole) {
+    // Admin round 6 (Paul's step 1 note): a reviewer can neither set nor clear a hide.
+    await probe({ label: 'reviewer hides their own review (hidden_at, hidden_reason)', who: cand, payload: { hidden_at: new Date().toISOString(), hidden_reason: 'spam' }, want: 'unchanged' })
+    await probe({ label: 'reviewer smuggles hidden_at alongside their words', who: cand, payload: { pros: `${RUN} pros EDITED`, hidden_at: new Date().toISOString(), hidden_reason: 'spam' }, want: 'unchanged' })
+    {
+      // Thrive hides it (server key), then the reviewer tries to clear the hide.
+      const at = new Date().toISOString()
+      await sr(`company_reviews?id=eq.${R.id}`, { method: 'PATCH', body: JSON.stringify({ hidden_at: at, hidden_reason: 'spam' }) })
+      const v = await probeWrite(env, { kind: 'update', table: 'company_reviews', payload: { hidden_at: null, hidden_reason: null }, match: { id: R.id }, auth: cand })
+      const row = await rowNow()
+      await restore()
+      check('reviewer clears a hide Thrive set: unchanged', !!row.hidden_at && row.hidden_reason === 'spam', `hidden_at ${row.hidden_at ? 'still set' : 'CLEARED'} · http ${v.httpStatus}${v.code ? ' ' + v.code : ''}`)
+    }
+  }
 
   console.log('\nthe reviewer, on their own review: the words and ratings, which must keep working')
   await probe({ label: 'reviewer edits title, pros, cons and rating', who: cand, payload: { review_title: `${RUN} title EDITED`, pros: `${RUN} pros EDITED`, cons: `${RUN} cons EDITED`, overall_rating: 2 }, want: 'changed' })

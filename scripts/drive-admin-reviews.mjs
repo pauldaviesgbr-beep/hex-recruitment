@@ -419,6 +419,11 @@ try {
     if (w === 390) await shot('04b-reviews-test-view-390')
     if (w === 820) await shot('reviews-820')
     if (w === 1024) await shot('reviews-1024')
+    if (w < 1280) {
+      // "2 / 5" must be one line: a block <b> once split it into "2" and "/ 5".
+      const split = await page.evaluate(() => [...document.querySelectorAll('[data-testid="rev-card"] [data-testid="rating"]')].filter(e => e.checkVisibility()).map(e => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size }))
+      check(`${w}px: every card's rating sits on one line`, split.length >= 3 && split.every(n => n === 1), split.join(','))
+    }
     if (w < 1280) check(`${w}px: cards, not a table`, (await page.locator('[data-testid="rev-card"]').filter({ visible: true }).count()) >= 3 && !(await page.locator('[data-testid="rev-table"]').isVisible()))
   }
   await page.setViewportSize({ width: 390, height: 844 })
@@ -457,7 +462,8 @@ try {
   await shot('07-failed')
   failList = false
   await page.getByRole('button', { name: 'Try again' }).click()
-  await settled()
+  // Same fault as Reset: the stale "didn't load" text satisfies settled() before the retry lands. Wait on the answer.
+  await page.waitForFunction(() => !/The reviews didn.t load/.test(document.body.innerText) && document.querySelectorAll('[data-testid^="count-"]').length > 0, null, { timeout: 30000 }).catch(() => null)
   check('Try again brings the list back', (await page.locator('[data-testid^="count-"]').count()) > 0)
 
   // ── L. CSV ──
