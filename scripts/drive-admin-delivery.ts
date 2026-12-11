@@ -52,6 +52,20 @@ const PASS = env.TEST_EMPLOYER_PASSWORD, CPASS = env.TEST_ACCOUNT_PASSWORD, BYPA
 for (const [k, v] of Object.entries({ SB, SR, ANON, PASS, CPASS })) if (!v) { console.log('SKIP  missing ' + k); process.exit(2) }
 const ADMIN = 'pauldavies.gbr+employer@gmail.com', NONADMIN = 'pauldavies.gbr+candidate@gmail.com'
 const BYP: Record<string, string> = BYPASS ? { 'x-vercel-protection-bypass': BYPASS } : {}
+// THIS MACHINE'S NETWORK DROPS OUT (11 Dec 2026: "fetch failed", ERR_NETWORK_CHANGED).
+// Retry ONLY a request that never got an answer, up to three times. An HTTP
+// answer of any status is returned as it came: a 403 or a 500 is never retried.
+const rawFetch = globalThis.fetch
+const netRetries: string[] = []
+const fetch: typeof rawFetch = async (input: any, init?: any) => {
+  for (let i = 1; ; i++) {
+    try { return await rawFetch(input, init) } catch (e) {
+      if (i >= 3) throw e
+      netRetries.push(String(input).replace(/\?.*/, '').slice(0, 80))
+      await new Promise(r => setTimeout(r, 3000))
+    }
+  }
+}
 const CAP_END = '2026-11-10T16:03:43.019Z' // the newest row the old capped header could see
 
 let bad = 0
@@ -127,11 +141,17 @@ async function direct() {
 
 let browser: Browser, page: Page
 let failList = false
+const resendHits: string[] = []
 async function setup() {
   browser = await chromium.launch()
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, extraHTTPHeaders: BYP, acceptDownloads: true })
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE })
+  // "Open in Resend" must never reach Resend: answer resend.com locally and
+  // record the address the new tab asked for. (Resend bounces a signed-out
+  // visitor to /login, so the tab's FINAL address says nothing about the ID.)
+  await ctx.route(/^https:\/\/resend\.com\//, route => { resendHits.push(route.request().url()); return route.fulfill({ status: 200, contentType: 'text/html', body: '<p>stub</p>' }) })
   page = await ctx.newPage()
+  page.setDefaultNavigationTimeout(90000)
   await page.route(url => url.pathname === '/api/admin/emails' || url.pathname === '/api/admin/push', async route => {
   if (failList && !route.request().url().includes('id=')) return route.abort()
   return route.continue()
@@ -145,7 +165,15 @@ const settled = (pg: Page = page) => pg.waitForFunction(() => {
   return !!sub && /since 11 Aug/.test(sub.textContent || '') && !!document.querySelector('[data-testid^="count-"], [data-testid="view-menu"]')
     && (!!document.querySelector('[data-testid="del-row"], [data-testid="del-card"], [data-testid="del-empty"]') || /match these filters/.test(t))
 }, null, { timeout: 90000 })
-const open = async (qs = '') => { await page.goto(`${BASE}/admin/delivery${qs}`, { waitUntil: 'domcontentloaded' }); await settled() }
+const open = async (qs = '') => {
+  for (let i = 1; ; i++) {
+    try { await page.goto(`${BASE}/admin/delivery${qs}`, { waitUntil: 'domcontentloaded' }); break } catch (e: any) {
+      if (i >= 3 || !/net::ERR_/.test(e?.message || '')) throw e
+      netRetries.push(`page /admin/delivery${qs}`); await new Promise(r => setTimeout(r, 3000))
+    }
+  }
+  await settled()
+}
 const badges = () => page.evaluate(() => {
   const els = Array.from(document.querySelectorAll('[data-testid^="count-"]')).filter(e => (e as HTMLElement).checkVisibility())
   return Object.fromEntries(els.map(e => [e.getAttribute('data-testid')!.slice(6), Number((e.textContent || '').replace(/,/g, ''))]))
@@ -291,7 +319,8 @@ async function main() {
       const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '')
       check('Copy message ID puts the ID on the clipboard', clip === mid)
       const [popup] = await Promise.all([page.waitForEvent('popup', { timeout: 15000 }), page.locator('[data-testid="panel-resend"]').click()])
-      const popUrl = popup.url()
+      await popup.waitForLoadState('domcontentloaded').catch(() => null)
+      const popUrl = resendHits[resendHits.length - 1] || popup.url()
       await popup.close()
       check('"Open in Resend" opens Resend\'s page for that message ID in a new tab', popUrl.startsWith(`https://resend.com/emails/${mid}`) || popUrl.includes(encodeURIComponent(mid)) || popUrl.includes(mid), popUrl.slice(0, 60))
       await shot('03b-send-panel-accepted')
@@ -439,6 +468,10 @@ async function main() {
       check('the menu links Delivery to /admin/delivery', (await page.locator('a[href="/admin/delivery"]').count()) > 0)
     } catch (e: any) {
       check('the drive ran to the end', false, e?.message)
+      // Leave evidence of WHERE it stopped: the address, the page text, a picture.
+      note(`stopped at ${page.url().replace(BASE, '')}`)
+      note(`page text: ${(await page.evaluate(() => document.body.innerText).catch(() => '')).replace(/\s+/g, ' ').slice(0, 400)}`)
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/zz-stopped.png` }).catch(() => null)
     }
   } finally {
     await browser.close()
@@ -476,6 +509,7 @@ async function main() {
   }
 
   const after = await census()
+  note(`network retries (no answer at all, retried): ${netRetries.length ? netRetries.join(' | ') : 'none'}`)
   note(`census after:  ${JSON.stringify(after)}`)
   check('census: email_log, push_log and notifications unchanged (count and newest row); nothing sent', JSON.stringify(after) === JSON.stringify(before))
 

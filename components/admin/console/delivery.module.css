@@ -18,13 +18,15 @@
 
 table.dt td { vertical-align: middle; }
 /* To: name over "{address} · Kind". The address may be long: it ellipsises, the full one is in the panel. */
-.to { min-width: 0; max-width: 300px; }
+.to { min-width: 0; max-width: 260px; }
 .to > b, .to > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .to > b { font-size: 13.5px; font-weight: 600; color: var(--ink); }
 .to > b.unknown { color: var(--mute); font-weight: 500; }
 .to > span { font-size: 12.5px; color: var(--mute); }
-/* Email: the label in ink, the subject in grey. */
-.what { min-width: 0; max-width: 420px; }
+/* Email: the label in ink, the subject in grey. The two caps (To 260, Email 320)
+   are what let all five columns fit the card at 1280: at 300 and 420 a long
+   subject pushed Result and the row menu past the edge (round 7 drive). */
+.what { min-width: 0; max-width: 320px; }
 .what > b, .what > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .what > b { font-size: 13.5px; font-weight: 500; color: var(--ink); }
 .what > span { font-size: 12.5px; color: var(--mute); }
