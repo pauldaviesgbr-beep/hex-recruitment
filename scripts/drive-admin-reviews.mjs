@@ -90,8 +90,11 @@ await page.route(url => url.pathname === '/api/admin/reviews', async route => {
     // MANUFACTURED, FOR ONE SCREENSHOT ONLY: the three test reviews shown as if
     // they were real, so the All view can be compared with the design. Every
     // assertion in this file uses the real response.
-    const res = await route.fetch(); const j = await res.json()
-    j.rows = j.rows.map(r => ({ ...r, test: false }))
+    // Ask for the Test accounts view: the All view rightly holds none of the three,
+    // so mapping its rows (as the first version did) manufactured an empty page.
+    const tu = new URL(u); tu.searchParams.set('view', 'test')
+    const res = await route.fetch({ url: tu.toString() }); const j = await res.json()
+    j.rows = j.rows.map(r => ({ ...r, test: false })); j.total = j.rows.length; j.totalPages = 1
     const by = s => j.rows.filter(r => r.status === s).length
     j.counts = { all: j.rows.length, flagged: by('flagged'), published: by('published'), hidden: by('hidden'), test: 0 }
     const vis = j.rows.filter(r => r.status !== 'hidden')
@@ -443,6 +446,7 @@ try {
   await open('?view=all')
   await shot('02-reviews-populated-1280-MANUFACTURED')
   note(`manufactured screenshot header: "${await page.locator('[data-testid="rev-sub"]').textContent()}"`)
+  check('manufactured All view really shows the three (a picture of an empty page would be worthless)', (await rowsOnPage()).length === 3, `${(await rowsOnPage()).length} rows`)
   manufacture = false
 
   // ── K. STATES ──
