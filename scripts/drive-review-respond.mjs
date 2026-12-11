@@ -83,7 +83,8 @@ try {
   check('the review\'s own words are untouched', row.pros === R.pros && row.cons === R.cons)
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.waitForFunction(r => document.body.innerText.includes(r), REPLY, { timeout: 60000 })
-  check('after a reload the page shows "Company response" with the reply', (await page.locator('body').innerText()).includes('Company response'))
+  // The label is CSS-uppercased, and innerText returns the RENDERED case, so compare case-insensitively.
+  check('after a reload the page shows "Company response" with the reply', (await page.locator('body').innerText()).toLowerCase().includes('company response'))
 
   console.log('\nafter the reply')
   check('a second reply by the owner: 409, nothing overwritten', (await api(emp.token, { reviewId: R.id, text: 'second' })).status === 409
