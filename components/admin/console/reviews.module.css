@@ -1,0 +1,37 @@
+/* Reviews (admin round 6). Shared pieces in console, users, jobs and messages .module.css. */
+
+table.rt td { vertical-align: middle; }
+.emp { min-width: 0; max-width: 240px; }
+.emp > b, .emp > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.emp > b { font-weight: 600; color: var(--ink); font-size: 13.5px; }
+.emp > span { font-size: 12.5px; color: var(--mute); }
+
+/* "2 / 5": the number in ink, the rest muted, right-aligned. No stars. */
+th.rate, td.rate { text-align: right; white-space: nowrap; }
+.rating { font-variant-numeric: tabular-nums; color: var(--mute); white-space: nowrap; }
+.rating b { color: var(--ink); font-weight: 600; }
+
+/* The quoted preview the server cut, with the flag or hide line under it. */
+.rev { min-width: 0; max-width: 380px; }
+.rev > b, .rev > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rev > b { font-size: 13.5px; font-weight: 400; color: var(--ink); }
+.rev > span { font-size: 12.5px; color: var(--mute); }
+.rev > span.flag { color: var(--amber); }
+
+/* The panel: 440px from the right at 1280 and up, full screen below. */
+@media (max-width: 1279px) { .panel.panel { width: 100vw; } }
+
+/* The review's own words, untouched, on a faint grey box. */
+.words { border: 1px solid var(--line); background: #F7F8FA; border-radius: 10px; padding: 14px 16px; }
+.words h5 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.words p { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--ink2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.words p + small { margin-top: 12px; }
+.words small { display: block; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); margin-bottom: 4px; }
+
+.byline { overflow-wrap: anywhere; }
+.foot { flex-wrap: wrap; }
+.footNote { flex: 1 1 320px; min-width: 0; }
+/* "2 / 5" on a card stays on one line: users .card b (0,1,1) makes every <b> a
+   block, so the number inside the rating needs (0,2,1) to stay inline. */
+.cardRate { margin-left: 8px; font-weight: 400; }
+.cardRate .rating b { display: inline; font-size: inherit; line-height: inherit; }

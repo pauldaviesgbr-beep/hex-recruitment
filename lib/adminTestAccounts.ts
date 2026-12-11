@@ -22,6 +22,13 @@ import { TOMBSTONE_USER_ID } from './protectedAccounts'
 export interface TestAccounts {
   ids: Set<string>
   has: (id: string | null | undefined) => boolean
+  /**
+   * Admin round 6 (Paul's Q9): a REVIEW is test if it is written about one of
+   * our test employers' companies, whoever wrote it. Reviews carry the company
+   * as text (company_name), so this is the test employers' company names,
+   * compared trimmed and case-blind.
+   */
+  companyHas: (name: string | null | undefined) => boolean
 }
 
 export async function loadTestAccounts(db: SupabaseClient): Promise<TestAccounts> {
@@ -37,5 +44,12 @@ export async function loadTestAccounts(db: SupabaseClient): Promise<TestAccounts
   for (const r of [cands, emps, fixtures]) {
     for (const row of (r.data || []) as { user_id: string }[]) ids.add(row.user_id)
   }
-  return { ids, has: (id) => !!id && ids.has(id) }
+  // The companies those test accounts own (Thrive Test Employer, Thrive Demo
+  // Kitchen, Thrive Demo Bistro…). Read by id, so a fixture listed only in
+  // fixture_accounts counts the same as one flagged on its profile.
+  const owned = await db.from('employer_profiles').select('company_name').in('user_id', Array.from(ids))
+  if (owned.error) throw new Error(`test-account lookup failed: ${owned.error.message}`)
+  const key = (n: string | null | undefined) => (n || '').trim().toLowerCase()
+  const companies = new Set<string>(((owned.data || []) as { company_name: string | null }[]).map(r => key(r.company_name)).filter(Boolean))
+  return { ids, has: (id) => !!id && ids.has(id), companyHas: (name) => !!key(name) && companies.has(key(name)) }
 }

@@ -7,6 +7,7 @@ import {
 } from '@/lib/adminMetrics'
 import { parseHold } from '@/lib/duplicateHold'
 import { waitingGroups } from '@/lib/adminDuplicates'
+import { statusOf, isTestReview, inView, type ReviewRow } from '@/lib/adminReviews'
 
 export const dynamic = 'force-dynamic'
 
@@ -133,7 +134,9 @@ async function section(name: string, db: Db, url: URL) {
         fetchAll<any>(db, 'candidate_profiles', 'user_id, full_name, duplicate_hold'),
         realEmployers(db, isTest),
         notHiringSet(db),
-        db.from('company_reviews').select('id', { count: 'exact', head: true }).eq('is_flagged', true),
+        // The same rule as the Reviews console's Flagged view (admin round 6):
+        // flagged, not hidden, test reviews left out.
+        db.from('company_reviews').select('id, reviewer_id, employer_id, company_name, is_flagged, hidden_at').eq('is_flagged', true),
         fetchAll<{ reporter_id: string | null; status: string | null }>(db, 'content_reports', 'id, reporter_id, status'),
       ])
       if (reviews.error) throw new Error(`reviews: ${reviews.error.message}`)
@@ -157,7 +160,11 @@ async function section(name: string, db: Db, url: URL) {
         },
         neverPosted: never.map(e => ({ id: e.user_id, company: e.company_name || 'Unnamed' })),
         duplicateGroups: duplicateGroupsWaiting(cands, isTest),
-        flagged: { reviews: reviews.count || 0, reports: openReports },
+        flagged: {
+          reviews: ((reviews.data || []) as Pick<ReviewRow, 'reviewer_id' | 'employer_id' | 'company_name' | 'is_flagged' | 'hidden_at'>[])
+            .filter(r => inView({ status: statusOf(r), test: isTestReview(r, core.test) }, 'flagged')).length,
+          reports: openReports,
+        },
         checkedAt: now.toISOString(),
       }
     }

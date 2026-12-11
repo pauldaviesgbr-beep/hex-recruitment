@@ -27,7 +27,7 @@ export function createAdminClient(authToken?: string) {
   )
 }
 
-export async function verifyAdmin(req: Request): Promise<{ authorized: boolean; email?: string; token?: string }> {
+export async function verifyAdmin(req: Request): Promise<{ authorized: boolean; email?: string; token?: string; userId?: string }> {
   const admin = createAdminClient()
 
   const authHeader = req.headers.get('authorization')
@@ -35,7 +35,7 @@ export async function verifyAdmin(req: Request): Promise<{ authorized: boolean; 
     const token = authHeader.slice(7)
     const { data: { user } } = await admin.auth.getUser(token)
     if (user && isAdmin(user.email)) {
-      return { authorized: true, email: user.email, token }
+      return { authorized: true, email: user.email, token, userId: user.id }
     }
   }
 

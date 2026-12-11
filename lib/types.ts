@@ -81,6 +81,8 @@ export interface CompanyReview {
   review_title: string | null
   is_verified: boolean
   is_flagged: boolean
+  /** Admin round 6: set when Thrive hides the review. Only its own reviewer can still read it. */
+  hidden_at?: string | null
   helpful_count: number
   created_at: string
   updated_at: string
