@@ -9,7 +9,7 @@
 // "Verified" badge, write a fake employer reply, clear a flag, move the review to
 // another company, inflate helpful_count or backdate it, on update AND on insert.
 // The helpful RPCs moved the count with no vote behind them. The fix is
-// scripts/reviews-own-words-only.proposed.sql (column grants, a vote trigger).
+// supabase/migrations/20261211080922_reviews_update_own_words_only.sql (column grants, a vote trigger).
 //
 // HOW IT ASKS. Every statement goes through scripts/lib/rls-probe.mjs, named by
 // kind. A PATCH that matches no row ALSO answers 204, and a refused column

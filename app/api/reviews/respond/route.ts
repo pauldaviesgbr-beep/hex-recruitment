@@ -7,7 +7,7 @@
 // would have meant a second update policy, so this writes with the server key
 // after checking the caller owns the company, and touches only the two reply
 // columns. The reviewer can no longer write them at all (column grants,
-// scripts/reviews-own-words-only.proposed.sql).
+// supabase/migrations/20261211080922_reviews_update_own_words_only.sql).
 //
 // WHO IS THE OWNER. The same rule the company page uses to show the Respond
 // button: the caller owns an employer_profiles row whose company name is the
