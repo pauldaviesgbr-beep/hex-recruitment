@@ -1,0 +1,52 @@
+/* Delivery (admin round 7). Shared pieces in console, users, jobs and reviews .module.css. */
+
+/* The Email / Push switch: the console's segmented control, with icons. */
+.channel { margin-top: 14px; }
+.channel button { gap: 6px; height: 30px; padding: 0 12px; font-size: 13px; }
+
+/* The header line: the long form from 1280, the short form below. */
+.subShort { display: none; }
+@media (max-width: 1279px) {
+  .subLong { display: none; }
+  .subShort { display: inline; }
+}
+
+/* One grey line under the views, with a small info icon. */
+.info { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 14px; font-size: 12.5px; line-height: 1.5; color: var(--mute); }
+.info svg { flex: 0 0 auto; margin-top: 2px; color: var(--faint); }
+.info b { color: var(--ink2); font-weight: 600; }
+
+table.dt td { vertical-align: middle; }
+/* To: name over "{address} · Kind". The address may be long: it ellipsises, the full one is in the panel. */
+.to { min-width: 0; max-width: 300px; }
+.to > b, .to > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.to > b { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.to > b.unknown { color: var(--mute); font-weight: 500; }
+.to > span { font-size: 12.5px; color: var(--mute); }
+/* Email: the label in ink, the subject in grey. */
+.what { min-width: 0; max-width: 420px; }
+.what > b, .what > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.what > b { font-size: 13.5px; font-weight: 500; color: var(--ink); }
+.what > span { font-size: 12.5px; color: var(--mute); }
+td.when { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Result: a badge, and for a refusal the reason in amber under it. */
+.result { min-width: 0; max-width: 260px; }
+.result > span.why { display: block; margin-top: 4px; font-size: 12px; line-height: 1.35; color: var(--amber); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nodevice { font-size: 13px; color: var(--mute); }
+.cardWhy { color: var(--amber) !important; }
+
+.footNote { flex: 1 1 320px; min-width: 0; }
+.footNote span { display: block; }
+
+/* The panel: 440px from the right at 1280 and up, full screen below. */
+@media (max-width: 1279px) { .panel.panel { width: 100vw; } }
+.mailIco { width: 44px; height: 44px; border-radius: 10px; background: #EEF2FA; color: var(--blue); display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.title { overflow-wrap: anywhere; }
+.said { border: 1px solid var(--amberline); background: var(--amberbg); border-radius: 10px; padding: 12px 14px; }
+.said p { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--amber); overflow-wrap: anywhere; }
+.said small { display: block; margin-top: 6px; font-size: 11.5px; color: var(--mute); }
+.retry { margin: 10px 0 0; font-size: 13px; line-height: 1.5; color: var(--ink2); }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; overflow-wrap: anywhere; }
+.copy { margin-left: 8px; vertical-align: middle; }
+.idRow { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.foot { flex-wrap: wrap; }

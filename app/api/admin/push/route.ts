@@ -1,119 +1,127 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { verifyAdmin } from '@/lib/admin'
-import { supabaseAdmin } from '@/lib/supabase-admin'
+import { NextResponse } from 'next/server'
+import { verifyAdmin, createAdminClient } from '@/lib/admin'
+import { loadDeliveryPeople, type DeliveryPerson } from '@/lib/adminDeliveryData'
+import { fetchAll } from '@/lib/adminData'
+import {
+  PUSH_VIEWS, pushResult, inPushView, pushLabel, pushReason, withinSent, matchesText,
+  type PushView, type PushFacts,
+} from '@/lib/adminDelivery'
 
-/**
- * THE PUSH DELIVERY LOG — ITS OWN SURFACE, NOT A SECOND EMAIL TABLE.
- *
- * push_log is not email_log's cousin, which is why it gets its own route:
- * it is addressed to a USER ID rather than a string, it has no recipient or
- * subject, and it carries `outcome` — a text column with no equivalent on the
- * email side, and the place where the actual information lives. `success` alone
- * says 45 failures; `outcome` says 34 of them had no device to send to, which
- * is a completely different fact about the product.
- *
- * SERVICE ROLE, SERVER SIDE: push_log has RLS ENABLED WITH ZERO POLICIES,
- * exactly like email_log. The service role is the only reader.
- *
- * ────────────────────────────────────────────────────────────────────────────
- * WHAT THIS TABLE CANNOT SEE, AND WHY THE PAGE MUST SAY SO.
- *
- * /api/diag-push/send — the on-device test — writes NOTHING here, by design,
- * so that a test cannot pollute the tables the heartbeat reads. On 13 Aug 2026
- * a real push reached a real handset through that route and left no row.
- *
- * Reading these rows without knowing that, you conclude "push has never
- * succeeded". That conclusion was reached, in good faith, from this exact data
- * on 15 Aug 2026, and it was wrong: the delivery chain works and it is the
- * AUTOMATIC path that has never had a recipient with a device. The page
- * carries that caveat for the next person, because the table cannot.
- * ────────────────────────────────────────────────────────────────────────────
- */
 export const dynamic = 'force-dynamic'
 
-const PAGE_SIZE = 50
-const COLUMNS = 'id, user_id, notification_id, notification_type, title, success, outcome, provider_message_id, error, created_at'
+// ADMIN DELIVERY, PUSH (admin round 7, 11 Dec 2026). READ-ONLY.
+//
+// push_log is its own surface: addressed to a USER ID, no subject, and an
+// `outcome` that carries the real information. 'no_tokens' is not a failure:
+// it means the person never turned notifications on, which is most people
+// today, so it is its own view ("No device") and is never shown in amber.
+//
+// SERVICE ROLE ONLY: push_log has RLS enabled with zero policies, like
+// email_log.
+//
+// WHAT THE TABLE CANNOT SEE. The database trigger counts its own firings in
+// push_dispatch_stats.hook_fires; the dispatcher writes a push_log row on
+// every path it reaches. Fires above rows = dispatches that never reached the
+// logger. The page shows that number in one line and invents no rows for it.
+// The on-device test route writes nothing here, by design.
+//
+// THIS ROUTE NEVER WRITES (scripts/prove-admin-delivery asserts it).
 
-export async function GET(req: NextRequest) {
+const PER_PAGE = 25
+const COLS = 'id, user_id, notification_type, title, success, outcome, error, created_at'
+interface PushRow { id: string; user_id: string | null; notification_type: string; title: string | null; success: boolean; outcome: string; error: string | null; created_at: string }
+
+async function load(db: ReturnType<typeof createAdminClient>) {
+  const [people, log, stats] = await Promise.all([
+    loadDeliveryPeople(db),
+    fetchAll<PushRow>(db, 'push_log', COLS),
+    db.from('push_dispatch_stats').select('hook_fires').maybeSingle(),
+  ])
+  const facts = new Map<string, PushFacts>()
+  const who = new Map<string, DeliveryPerson | null>()
+  for (const r of log) {
+    const p = people.byId(r.user_id)
+    who.set(r.id, p)
+    facts.set(r.id, { test: people.test.has(r.user_id), result: pushResult(r.outcome, r.success) })
+  }
+  const fires = stats.error ? null : (stats.data as { hook_fires: number } | null)?.hook_fires ?? null
+  return { log, facts, who, unlogged: fires === null ? null : Math.max(0, fires - log.length) }
+}
+type Loaded = Awaited<ReturnType<typeof load>>
+
+function toRow(r: PushRow, L: Loaded) {
+  const f = L.facts.get(r.id)!, p = L.who.get(r.id)
+  return {
+    id: r.id,
+    personId: p?.id || null,
+    name: p ? p.name : null,
+    matched: !!p,
+    kind: p?.kind || 'unknown',
+    test: f.test,
+    title: r.title || '',
+    label: pushLabel(r.notification_type),
+    sentAt: r.created_at,
+    result: f.result,
+    reason: f.result === 'refused' ? pushReason(r.outcome) : null,
+  }
+}
+
+export async function GET(req: Request) {
   const { authorized } = await verifyAdmin(req)
   if (!authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
-
-  const sp = req.nextUrl.searchParams
-  const failedOnly = sp.get('failed') === '1'
-  const outcome = (sp.get('outcome') || '').trim()
-  const page = Math.max(1, parseInt(sp.get('page') || '1', 10) || 1)
-
+  const sp = new URL(req.url).searchParams
+  const db = createAdminClient()
   try {
-    const { data: all, error: allErr } = await supabaseAdmin
-      .from('push_log')
-      .select('outcome, success, created_at')
-      .order('created_at', { ascending: true })
-      .limit(10000)
-    if (allErr) throw allErr
-
-    const rows = all || []
-    const byOutcome = Object.entries(
-      rows.reduce<Record<string, number>>((acc, r) => {
-        acc[r.outcome] = (acc[r.outcome] || 0) + 1
-        return acc
-      }, {}),
-    )
-      .map(([key, count]) => ({ key, count }))
-      .sort((a, b) => b.count - a.count)
-
-    // hook_fires counts how many times the database trigger fired. The
-    // dispatcher writes a row on EVERY path including its own failures, so
-    // fires > attempts means the route was never reached at all — an
-    // unreachable dispatcher, a rejected secret, a timeout. That difference is
-    // the entire reason this counter exists, so it is surfaced rather than
-    // computed and dropped.
-    const { data: stats } = await supabaseAdmin
-      .from('push_dispatch_stats')
-      .select('hook_fires, last_fired_at')
-      .maybeSingle()
-
-    // One live subscription is the ceiling on what any of this can deliver.
-    const { count: liveTokens } = await supabaseAdmin
-      .from('device_tokens')
-      .select('id', { count: 'exact', head: true })
-      .is('revoked_at', null)
-
-    const attempts = rows.length
-    const delivered = rows.filter(r => r.success).length
-    const hookFires = stats?.hook_fires ?? null
-    const summary = {
-      hookFires,
-      attempts,
-      delivered,
-      noDevice: byOutcome.find(o => o.key === 'no_tokens')?.count ?? 0,
-      liveTokens: liveTokens ?? 0,
-      unlogged: hookFires == null ? null : Math.max(0, hookFires - attempts),
-      lastFiredAt: stats?.last_fired_at ?? null,
-      firstAt: rows[0]?.created_at ?? null,
+    const L = await load(db)
+    const id = sp.get('id')
+    if (id) {
+      const r = L.log.find(x => x.id === id)
+      if (!r) return NextResponse.json({ error: 'No such push' }, { status: 404 })
+      const err = (r.error || '').trim()
+      return NextResponse.json({ push: { ...toRow(r, L), error: err ? err.slice(0, 300) : null } })
     }
 
-    let q = supabaseAdmin
-      .from('push_log')
-      .select(COLUMNS, { count: 'exact' })
-      .order('created_at', { ascending: false })
-    if (failedOnly) q = q.eq('success', false)
-    if (outcome) q = q.eq('outcome', outcome)
+    const now = new Date()
+    const asked = sp.get('view') || 'all'
+    const view = ((PUSH_VIEWS as readonly string[]).includes(asked) ? asked : 'all') as PushView
+    const counts = Object.fromEntries(PUSH_VIEWS.map(v => [v, L.log.filter(r => inPushView(L.facts.get(r.id)!, v)).length])) as Record<PushView, number>
+    const all = L.log.filter(r => inPushView(L.facts.get(r.id)!, 'all'))
+    const summary = {
+      pushes: all.length,
+      delivered: all.filter(r => L.facts.get(r.id)!.result === 'delivered').length,
+      people: new Set(all.map(r => r.user_id).filter(Boolean)).size,
+      everyRow: L.log.length,
+      unlogged: L.unlogged,
+    }
 
-    const start = (page - 1) * PAGE_SIZE
-    const { data, count, error } = await q.range(start, start + PAGE_SIZE - 1)
-    if (error) throw error
+    const inThisView = L.log.filter(r => inPushView(L.facts.get(r.id)!, view))
+    const type = sp.get('type'), sent = sp.get('sent'), q = sp.get('q')
+    const rows = inThisView.filter(r =>
+      (!type || pushLabel(r.notification_type) === type) &&
+      (!sent || withinSent(r.created_at, sent, now)) &&
+      matchesText([L.who.get(r.id)?.name, r.title], q))
+    const dir = sp.get('dir') === 'asc' ? 1 : -1
+    rows.sort((a, b) => a.created_at.localeCompare(b.created_at) * dir || a.id.localeCompare(b.id))
+    const tally = new Map<string, number>()
+    inThisView.forEach(r => { const l = pushLabel(r.notification_type); tally.set(l, (tally.get(l) || 0) + 1) })
 
+    const everything = sp.get('all') === '1'
+    const page = Math.max(1, parseInt(sp.get('page') || '1') || 1)
+    const totalPages = Math.max(1, Math.ceil(rows.length / PER_PAGE))
+    const shown = Math.min(page, totalPages)
     return NextResponse.json({
-      pushes: data || [],
+      view,
+      rows: (everything ? rows : rows.slice((shown - 1) * PER_PAGE, shown * PER_PAGE)).map(r => toRow(r, L)),
+      total: rows.length,
+      page: shown,
+      totalPages,
+      perPage: PER_PAGE,
+      counts,
       summary,
-      byOutcome,
-      page,
-      pageSize: PAGE_SIZE,
-      filteredCount: count ?? 0,
-      totalPages: Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE)),
+      options: { types: Array.from(tally.entries()).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([k]) => k) },
     })
-  } catch (err: any) {
-    console.error('[admin/push]', err?.message)
-    return NextResponse.json({ error: err?.message || 'Failed to read push_log' }, { status: 500 })
+  } catch (e: any) {
+    console.error('[admin/push]', e?.message)
+    return NextResponse.json({ error: 'The push log could not be read' }, { status: 500 })
   }
 }

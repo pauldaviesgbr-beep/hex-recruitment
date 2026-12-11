@@ -761,6 +761,7 @@ const ALL = [
   { name: 'adminduplicates:prove', cmd: npm, args: ['run', 'adminduplicates:prove'] },
   { name: 'adminmessages:prove', cmd: npm, args: ['run', 'adminmessages:prove'] },
   { name: 'adminreviews:prove', cmd: npm, args: ['run', 'adminreviews:prove'] },
+  { name: 'admindelivery:prove', cmd: npm, args: ['run', 'admindelivery:prove'] },
   // THE PREVIEW-ONLY ADMIN MUST BE GONE BEFORE ANY MERGE (Paul's condition,
   // 7 Dec 2026). Marked slow so it runs only in the full pre-merge verify:
   // pushes work while the branch needs the preview admin, and the run that
