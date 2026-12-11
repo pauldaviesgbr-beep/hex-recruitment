@@ -446,7 +446,8 @@ try {
   check('no matches: names the filter and offers Reset', /No reviews match these filters/.test(nm) && /zzqqxx-nothing/.test(nm) && /Reset filters/.test(nm))
   await shot('06-no-matches')
   await page.locator('[data-testid="reset-empty"]').click()
-  await settled()
+  // Wait on the answer, not on settled(): the stale "No reviews match" text satisfies settled() before Reset lands.
+  await page.waitForFunction(() => !/No reviews match/.test(document.body.innerText) && document.querySelectorAll('[data-testid="rev-row"]').length > 0, null, { timeout: 30000 }).catch(() => null)
   check('Reset brings the rows back', (await rowsOnPage()).length >= 3)
   failList = true
   await open('?view=test')

@@ -21,7 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   Search, X, Plus, Download, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal,
-  SlidersHorizontal, ArrowUpDown, Link2, Star, Users as UsersIcon, EyeOff, RotateCcw, Flag, ExternalLink,
+  SlidersHorizontal, ArrowUpDown, Link2, Star, Users as UsersIcon, EyeOff, RotateCcw, Flag,
 } from 'lucide-react'
 import { useAdminToken } from '@/lib/admin-context'
 import { useAdminFetch, Failed, Empty, Skeleton, cx, initials, shortDate, useDismiss, consoleStyles as c } from './ui'
@@ -490,7 +490,7 @@ function HistoryList({ d }: { d: Detail }) {
     else title = e.reason === 'undo' ? `Hide undone by Thrive${by}` : `Restored by Thrive${by}`
     lines.push({ key: e.id, when: shortDate(e.at), title })
   }
-  return <div data-testid="history">{lines.map(l => <div className={u.kvRow} key={l.key}><span>{l.when}</span><span>{l.title}</span></div>)}</div>
+  return <div data-testid="history">{lines.map(l => <div className={u.li} key={l.key}><b>{l.title}</b><span>{l.when}</span></div>)}</div>
 }
 
 function ReviewPanel({ id, tick, onClose, onHide, onFlag, onKeep, onRestore }: {
@@ -554,7 +554,6 @@ function ReviewPanel({ id, tick, onClose, onHide, onFlag, onKeep, onRestore }: {
             </div>
             <div className={cx(u.pFoot, rv.foot)}>
               <button type="button" className={cx(c.b, c.bO)} disabled={!rw.reviewerId} onClick={() => rw.reviewerId && router.push(`/admin/users/${rw.reviewerId}`)} data-testid="panel-reviewer"><UsersIcon size={15} /> Open reviewer</button>
-              <a className={cx(c.b, c.bGh)} href={`/reviews/${encodeURIComponent(rw.company)}`} target="_blank" rel="noreferrer" data-testid="panel-public"><ExternalLink size={15} /> Employer&rsquo;s page</a>
               <span className={u.sp} />
               {rw.status === 'published' && <button type="button" className={cx(c.b, c.bO)} onClick={() => onFlag(rw)} data-testid="panel-flag"><Flag size={15} /> Flag…</button>}
               {rw.status === 'flagged' && <button type="button" className={cx(c.b, c.bO)} onClick={() => onKeep(rw.id)} data-testid="panel-keep">Keep published</button>}
