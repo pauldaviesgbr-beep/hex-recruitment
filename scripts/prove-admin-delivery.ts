@@ -143,6 +143,11 @@ check(!/method:\s*'(POST|PATCH|PUT|DELETE)'/.test(consoleSrc), 'the console send
 check(/Open in Resend/.test(consoleSrc) && !/>\s*Resend\s*</.test(consoleSrc), 'the Resend button reads "Open in Resend", never just "Resend"')
 check(!/>\s*(Application|Advert)\s*</.test(consoleSrc), 'no Application or Advert button (Q7: nothing stored to link to)')
 check(!/About</.test(consoleSrc), 'no About row (Q7)')
+// useAdminFetch returns a new object every render. An effect keyed on the whole
+// `list` that stores a freshly built object loops for ever and starves every
+// navigation (the panel would not open or close). Key on state and data.
+check(!/\},\s*\[list\]\)/.test(consoleSrc), 'no effect depends on the whole `list` object (it is new every render: an endless loop)')
+check(/setLastGood\(prev\s*=>/.test(consoleSrc), 'lastGood is set through a function that hands back the same state when nothing changed')
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed')
 process.exitCode = failed ? 1 : 0

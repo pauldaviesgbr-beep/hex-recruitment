@@ -150,7 +150,15 @@ export default function DeliveryConsole() {
   }, [qsString, view, channel])
   const list = useAdminFetch<EmailList | PushList>(listUrl)
   const [lastGood, setLastGood] = useState<{ channel: Channel; data: EmailList | PushList } | null>(null)
-  useEffect(() => { if (list.state === 'ok') setLastGood({ channel, data: list.data }) }, [list]) // eslint-disable-line react-hooks/exhaustive-deps
+  // useAdminFetch returns a NEW object every render, so this effect must not
+  // depend on `list` itself, and must hand back the same state when nothing
+  // changed. Wrapping the data in a fresh {channel, data} on every render was
+  // an endless render loop that starved every navigation: the panel could not
+  // open from a row or close with Esc (found by the round 7 drive).
+  useEffect(() => {
+    if (list.state !== 'ok') return
+    setLastGood(prev => (prev && prev.channel === channel && prev.data === list.data ? prev : { channel, data: list.data }))
+  }, [list.state, list.data, channel])
   // A failed load shows nothing it read before: no stale rows, no counts.
   const data = list.state === 'ok' ? list.data : list.state === 'loading' && lastGood?.channel === channel ? lastGood.data : null
 
