@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
 
   const { data: apps, error } = await me.client
     .from('job_applications')
-    .select('id, job_id, status, applied_at, viewed_at, shortlisted_at, job_title, company, jobs(employer_id)')
+    .select('id, job_id, status, applied_at, viewed_at, shortlisted_at, job_title, company, jobs!job_applications_job_id_fkey(employer_id)')
     .eq('candidate_id', me.userId)
     .order('applied_at', { ascending: false })
   if (error) return NextResponse.json({ error: 'applications_unavailable' }, { status: 503 })

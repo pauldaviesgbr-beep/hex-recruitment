@@ -762,6 +762,12 @@ const ALL = [
   { name: 'adminmessages:prove', cmd: npm, args: ['run', 'adminmessages:prove'] },
   { name: 'adminreviews:prove', cmd: npm, args: ['run', 'adminreviews:prove'] },
   { name: 'admindelivery:prove', cmd: npm, args: ['run', 'admindelivery:prove'] },
+  // EVERY JOIN BETWEEN job_applications AND jobs NAMES ITS FOREIGN KEY (12 Dec
+  // 2026). A second relationship (jobs.filled_application_id, 8 Dec) made six
+  // bare embeds ambiguous: PostgREST refused them all, and 'My applications',
+  // the app's applications API and every bell notification failed for four
+  // days. Static, plus PostgREST asked when reachable (SKIP, not FAIL, offline).
+  { name: 'embedhints:prove', cmd: npm, args: ['run', 'embedhints:prove'] },
   // THE PREVIEW-ONLY ADMIN MUST BE GONE BEFORE ANY MERGE (Paul's condition,
   // 7 Dec 2026). Marked slow so it runs only in the full pre-merge verify:
   // pushes work while the branch needs the preview admin, and the run that

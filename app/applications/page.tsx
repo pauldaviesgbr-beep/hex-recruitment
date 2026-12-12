@@ -69,7 +69,7 @@ export default function MyJobsPage() {
       // Fetch from Supabase with JOIN to jobs table for title/company/employer_id
       const { data, error } = await supabase
         .from('job_applications')
-        .select('id, job_id, status, applied_at, cover_letter, job_title, company, viewed_at, shortlisted_at, interview_interest_status, jobs(title, company, employer_id)')
+        .select('id, job_id, status, applied_at, cover_letter, job_title, company, viewed_at, shortlisted_at, interview_interest_status, jobs!job_applications_job_id_fkey(title, company, employer_id)')
         .eq('candidate_id', session.user.id)
         .order('applied_at', { ascending: false })
 
