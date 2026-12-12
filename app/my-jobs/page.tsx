@@ -240,7 +240,7 @@ function MyJobsContent() {
         setIsEmployer(false)
         const { data, error } = await supabase
           .from('job_applications')
-          .select('job_id, status, applied_at, job_title, company, jobs(title, company)')
+          .select('job_id, status, applied_at, job_title, company, jobs!job_applications_job_id_fkey(title, company)')
           .eq('candidate_id', session.user.id)
           .order('applied_at', { ascending: false })
 

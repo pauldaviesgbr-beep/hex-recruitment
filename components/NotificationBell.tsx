@@ -92,7 +92,7 @@ export default function NotificationBell({ className }: NotificationBellProps) {
       .from('job_applications')
       .update({ interview_interest_status: response })
       .eq('id', notification.related_id)
-      .select('id, job_id, job_title, candidate_id, jobs(title, company, employer_id)')
+      .select('id, job_id, job_title, candidate_id, jobs!job_applications_job_id_fkey(title, company, employer_id)')
       .single()
 
     if (updateError) {

@@ -243,7 +243,7 @@ export async function POST(request: NextRequest) {
       if (!ids.length) return NextResponse.json({ error: 'No applications named.' }, { status: 400 })
       const { data: rows } = await admin
         .from('job_applications')
-        .select('id, candidate_id, job_id, job_title, company, jobs!inner(employer_id)')
+        .select('id, candidate_id, job_id, job_title, company, jobs!job_applications_job_id_fkey!inner(employer_id)')
         .in('id', ids)
       if (!rows?.length) return NextResponse.json({ error: 'Applications not found.' }, { status: 404 })
       // Every named application must belong to an employer this caller may act for.
@@ -374,7 +374,7 @@ export async function POST(request: NextRequest) {
 
     const { data: app } = await admin
       .from('job_applications')
-      .select('id, candidate_id, job_id, job_title, company, jobs!inner(employer_id, title, company)')
+      .select('id, candidate_id, job_id, job_title, company, jobs!job_applications_job_id_fkey!inner(employer_id, title, company)')
       .eq('id', applicationId)
       .maybeSingle()
     if (!app) return NextResponse.json({ error: 'Application not found.' }, { status: 404 })
