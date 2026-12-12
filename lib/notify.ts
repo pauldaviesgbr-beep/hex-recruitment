@@ -15,7 +15,15 @@ import { supabase } from './supabase'
   Fire-and-forget by design, matching every call site it replaced: a
   notification failure must never break the action it decorates. Failures are
   logged to the console and swallowed.
+
+  It RETURNS the route's answer (or null when there was no session or the
+  request itself failed), so a caller that needs to know can ask. One does:
+  the self-schedule invite's EMAIL is sent by the route inside that event, and
+  the employer's toast reads `email` from here to say whether the link went.
+  Every other caller ignores the value, exactly as before.
 */
+
+export type NotifyResult = { ok: boolean; email?: 'sent' | 'failed' | 'skipped' }
 
 type NotifyParams = {
   applicationId?: string
@@ -26,10 +34,10 @@ type NotifyParams = {
   extra?: Record<string, string | boolean>
 }
 
-export async function notify(event: string, params: NotifyParams): Promise<void> {
+export async function notify(event: string, params: NotifyParams): Promise<NotifyResult | null> {
   try {
     const { data: { session } } = await supabase.auth.getSession()
-    if (!session) return
+    if (!session) return null
     const res = await fetch('/api/notifications/notify', {
       method: 'POST',
       headers: {
@@ -38,11 +46,14 @@ export async function notify(event: string, params: NotifyParams): Promise<void>
       },
       body: JSON.stringify({ event, ...params }),
     })
+    const body = await res.json().catch(() => ({}))
     if (!res.ok) {
-      const body = await res.json().catch(() => ({}))
       console.warn(`[notify] ${event} refused:`, res.status, body?.reason || body?.error || '')
     }
+    const email = body?.email === 'sent' || body?.email === 'failed' || body?.email === 'skipped' ? body.email : undefined
+    return { ok: res.ok, ...(email ? { email } : {}) }
   } catch (e) {
     console.warn(`[notify] ${event} failed:`, e)
+    return null
   }
 }

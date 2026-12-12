@@ -92,6 +92,7 @@
     "adminmessages:prove": "npx tsx scripts/prove-admin-messages.ts",
     "adminreviews:prove": "npx tsx scripts/prove-admin-reviews.ts",
     "admindelivery:prove": "npx tsx scripts/prove-admin-delivery.ts",
+    "emailtypes:prove": "npx tsx scripts/prove-email-types.ts",
     "embedhints:prove": "npx tsx scripts/prove-embed-hints.ts",
     "nopreviewadmin:prove": "node scripts/prove-no-preview-admin.mjs",
     "salaryqualifier:prove": "npx tsx scripts/prove-salary-qualifier.ts",

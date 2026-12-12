@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { rateLimit } from '@/lib/rateLimit'
+import { sendEmail } from '@/lib/email'
+import { BASE_URL } from '@/emails/layout'
+import { interviewSelfScheduleInviteEmail } from '@/emails/interview-self-schedule-invite'
 
 /*
   WHO MAY PUT WORDS ON WHOSE LOCK SCREEN.
@@ -429,6 +432,23 @@ export async function POST(request: NextRequest) {
       extra,
     }
 
+    // THE SELF-SCHEDULE INVITE EMAIL (12 Dec 2026). Sent HERE and nowhere
+    // else: by this point the caller is proven to be the employer (or a
+    // permitted team member) for this application, and the interview row has
+    // been loaded and checked against it. The recipient is the candidate's own
+    // sign-in address and the link is built from the row's own scheduling
+    // token, so nothing the browser sends can choose who is emailed or where
+    // the button goes. The browser-facing /api/email/send has NO case for
+    // this type, deliberately: it accepts unsigned calls and takes the
+    // address and link from the request.
+    //
+    // Sent BEFORE the bell entry, and its outcome is returned either way, so
+    // the employer's toast can say whether the link went.
+    let email: 'sent' | 'failed' | 'skipped' | undefined
+    if (eventKey === 'interview_self_schedule') {
+      email = await sendSelfScheduleInvite(admin, app.candidate_id, ctx, interviewRow?.scheduling_token || null)
+    }
+
     const { error: insErr } = await admin.from('notifications').insert({
       user_id: recipient,
       type: def.type,
@@ -439,12 +459,64 @@ export async function POST(request: NextRequest) {
       related_type: 'application',
       link: def.link(ctx),
     })
-    if (insErr) throw insErr
+    if (insErr) {
+      if (email) {
+        console.error('[notifications/notify] bell entry failed after the invite email:', insErr.message)
+        return NextResponse.json({ error: 'Failed to send notification.', email }, { status: 500 })
+      }
+      throw insErr
+    }
 
-    return NextResponse.json({ ok: true })
+    return NextResponse.json(email ? { ok: true, email } : { ok: true })
   } catch (error) {
     console.error('[notifications/notify] error:', error)
     return NextResponse.json({ error: 'Failed to send notification.' }, { status: 500 })
+  }
+}
+
+/**
+ * The self-schedule invite. Returns what happened, never throws: the interview
+ * row already exists and the bell entry still follows, so a failed email must
+ * be REPORTED, not allowed to undo the rest.
+ *   'skipped' — no scheduling token or no address, so there was nothing to send
+ *   'failed'  — the send was attempted and Resend did not accept it
+ * Every attempt is recorded in email_log by sendEmail, as
+ * interview_self_schedule_invite.
+ */
+async function sendSelfScheduleInvite(
+  admin: any,
+  candidateId: string,
+  ctx: Ctx,
+  schedulingToken: string | null,
+): Promise<'sent' | 'failed' | 'skipped'> {
+  try {
+    if (!schedulingToken) {
+      console.error('[notifications/notify] self-schedule invite: the interview has no scheduling token')
+      return 'skipped'
+    }
+    const { data: u } = await admin.auth.admin.getUserById(candidateId)
+    const to: string | null = u?.user?.email || null
+    if (!to) {
+      console.error('[notifications/notify] self-schedule invite: the candidate has no sign-in address')
+      return 'skipped'
+    }
+    const { data: prof } = await admin
+      .from('candidate_profiles')
+      .select('full_name')
+      .eq('user_id', candidateId)
+      .maybeSingle()
+    const firstName = String(prof?.full_name || '').trim().split(/\s+/)[0] || null
+    const { subject, html } = interviewSelfScheduleInviteEmail({
+      firstName,
+      companyName: ctx.company,
+      jobTitle: ctx.jobTitle,
+      bookingUrl: `${BASE_URL}/interview/schedule/${encodeURIComponent(schedulingToken)}`,
+    })
+    const res = await sendEmail(to, subject, html, undefined, undefined, { emailType: 'interview_self_schedule_invite' })
+    return res.success ? 'sent' : 'failed'
+  } catch (e: any) {
+    console.error('[notifications/notify] self-schedule invite threw:', e?.message)
+    return 'failed'
   }
 }
 
