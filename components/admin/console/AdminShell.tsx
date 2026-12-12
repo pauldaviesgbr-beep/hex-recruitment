@@ -39,7 +39,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
   // Subscriptions left the menu (Paul, 7 Dec 2026): billing is off until at
   // least Nov 2027. The route stays, linked from a card on Settings.
   { label: 'System', items: [
-    { href: '/admin/emails', label: 'Delivery', icon: Mail },
+    { href: '/admin/delivery', label: 'Delivery', icon: Mail },
     { href: '/admin/waitlist', label: 'Waitlist', icon: ListChecks },
     { href: '/admin/settings', label: 'Settings', icon: SlidersHorizontal },
   ] },

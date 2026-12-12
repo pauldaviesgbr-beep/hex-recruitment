@@ -1,128 +1,136 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { verifyAdmin } from '@/lib/admin'
-import { supabaseAdmin } from '@/lib/supabase-admin'
+import { NextResponse } from 'next/server'
+import { verifyAdmin, createAdminClient } from '@/lib/admin'
+import { loadDeliveryPeople, type DeliveryPerson } from '@/lib/adminDeliveryData'
+import { fetchAll } from '@/lib/adminData'
+import {
+  EMAIL_VIEWS, emailFacts, inEmailView, emailLabel, providerReason, retryLine, withinSent, matchesText,
+  type EmailView, type EmailFacts,
+} from '@/lib/adminDelivery'
 
-/**
- * OUR OWN DELIVERY LOG, NOT RESEND'S.
- *
- * This route used to GET https://api.resend.com/emails and could only ever
- * fail: the key is send-scoped, so Resend answers 401 on /emails, /domains and
- * /api-keys alike — every read endpoint, not just the list one. Confirmed on
- * 15 Aug 2026 by calling it with the key the route actually held. The page had
- * therefore never rendered a single row, and because the failure was caught
- * and returned as HTTP 200 with an `error` string, it looked like an empty
- * inbox rather than a broken page.
- *
- * SERVICE ROLE, SERVER SIDE, DELIBERATELY. public.email_log has RLS ENABLED
- * WITH ZERO POLICIES, which denies every role RLS applies to and leaves the
- * service role as the only reader. That is intentional — the table holds every
- * address the product has ever mailed — so this route reads it here and returns
- * only what the page renders. Do not add a policy; do not read it from the
- * client.
- *
- * WHAT THESE NUMBERS ARE NOT: `success` means the Resend API ACCEPTED the send.
- * There is no webhook, so nothing anywhere records a delivery, an open or a
- * bounce. The page says so; see the footnote it renders.
- *
- * THE SHAPE IS FIXED BY A DEPENDENCY, not just by taste: the activation cron
- * (app/api/cron/activation-emails) reads this table as a dedupe guard on
- * (recipient, email_type, success). Those columns must keep their meaning.
- */
 export const dynamic = 'force-dynamic'
 
-const PAGE_SIZE = 50
+// ADMIN DELIVERY, EMAIL (admin round 7, 11 Dec 2026). READ-ONLY.
+//
+// OUR OWN DELIVERY LOG, NOT RESEND'S. The key is send-scoped: Resend answers
+// 401 on every read endpoint, so this reads public.email_log. That table has
+// RLS ENABLED WITH ZERO POLICIES, so only the service role reads it; do not add
+// a policy and do not read it from the client.
+//
+// EVERY ROW, NOT THE FIRST 1,000. Until round 7 the header was built from one
+// select asking for 10,000 rows; the API returns at most 1,000 and says
+// nothing, and the select ran oldest first, so the header stopped on 10 Nov
+// 2026. fetchAll pages past the cap. The views' counts and lists come from the
+// same pass, through the same rule (lib/adminDelivery inEmailView).
+//
+// WHAT "ACCEPTED" IS NOT: success = Resend's API took it. There is no webhook,
+// so nothing records delivery, opens or bounces, and Supabase Auth's own
+// emails (sign-in links, password resets) are not in this table at all.
+//
+// THIS ROUTE NEVER WRITES. scripts/prove-admin-delivery asserts it carries no
+// insert, update, delete, upsert or send. The table's shape is also relied on
+// by the activation cron and the welcome guard, so its columns keep their
+// meaning.
 
-// Selected from information_schema rather than from memory. A select naming a
-// column that does not exist gets the WHOLE request rejected by PostgREST, not
-// just that field, and tsc offers no protection on column names.
-const COLUMNS = 'id, recipient, email_type, subject, success, provider_message_id, error, created_at'
+const PER_PAGE = 25
+const COLS = 'id, recipient, email_type, subject, success, provider_message_id, error, created_at'
+interface LogRow { id: string; recipient: string; email_type: string; subject: string | null; success: boolean; provider_message_id: string | null; error: string | null; created_at: string }
 
-export async function GET(req: NextRequest) {
+async function load(db: ReturnType<typeof createAdminClient>) {
+  const [people, log] = await Promise.all([loadDeliveryPeople(db), fetchAll<LogRow>(db, 'email_log', COLS)])
+  const facts = new Map<string, EmailFacts>()
+  const who = new Map<string, DeliveryPerson | null>()
+  for (const r of log) {
+    const p = people.byEmail(r.recipient)
+    who.set(r.id, p)
+    facts.set(r.id, emailFacts(r, p?.kind ?? null, !!p && p.test))
+  }
+  return { log, facts, who }
+}
+type Loaded = Awaited<ReturnType<typeof load>>
+
+function toRow(r: LogRow, L: Loaded) {
+  const f = L.facts.get(r.id)!, p = L.who.get(r.id)
+  const reason = r.success ? null : providerReason(r.error)
+  return {
+    id: r.id,
+    personId: p?.id || null,
+    name: p ? p.name : null,
+    matched: !!p,
+    address: r.recipient,
+    kind: f.kind,
+    test: f.bucket === 'test',
+    label: emailLabel(r.email_type),
+    subject: r.subject || '',
+    sentAt: r.created_at,
+    accepted: r.success,
+    reason: reason ? reason.message : null,
+    messageId: r.provider_message_id || null,
+  }
+}
+
+export async function GET(req: Request) {
   const { authorized } = await verifyAdmin(req)
   if (!authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
-
-  const sp = req.nextUrl.searchParams
-  const failedOnly = sp.get('failed') === '1'
-  const type = (sp.get('type') || '').trim()
-  const recipient = (sp.get('recipient') || '').trim()
-  const from = (sp.get('from') || '').trim()
-  const to = (sp.get('to') || '').trim()
-  const page = Math.max(1, parseInt(sp.get('page') || '1', 10) || 1)
-
+  const sp = new URL(req.url).searchParams
+  const db = createAdminClient()
   try {
-    // ── The headline, over the WHOLE log ───────────────────────────────────
-    // Deliberately not over the current filter: "Failed 1" has to keep meaning
-    // "one send has ever failed" when you are looking at a filtered view, or
-    // the cards quietly become a second, disagreeing answer to the same
-    // question — the /admin/analytics fault in miniature.
-    const { data: all, error: allErr } = await supabaseAdmin
-      .from('email_log')
-      .select('recipient, email_type, success, created_at')
-      .order('created_at', { ascending: true })
-      .limit(10000)
-    if (allErr) throw allErr
-
-    const rows = all || []
-    // `sent` WAS rows.length — EVERY ROW, INCLUDING THE FAILURE — sitting
-    // beside a separate `failed` card. Add the two cards up and you got 92
-    // events against 91 rows, and the page's own footnote already said a send
-    // counted here is "one the provider ACCEPTED", which the number then
-    // contradicted. Three words, three different facts:
-    //   attempted  every row: we tried
-    //   accepted   the provider took it
-    //   failed     it did not
-    // accepted + failed === attempted, by construction rather than by hope.
-    const accepted = rows.filter(r => r.success).length
-    const failed = rows.filter(r => !r.success).length
-    const summary = {
-      attempted: rows.length,
-      accepted,
-      failed,
-      types: new Set(rows.map(r => r.email_type)).size,
-      recipients: new Set(rows.map(r => r.recipient)).size,
-      firstAt: rows[0]?.created_at ?? null,
-      lastAt: rows[rows.length - 1]?.created_at ?? null,
+    const L = await load(db)
+    const id = sp.get('id')
+    if (id) {
+      const r = L.log.find(x => x.id === id)
+      if (!r) return NextResponse.json({ error: 'No such email' }, { status: 404 })
+      const reason = r.success ? null : providerReason(r.error)
+      return NextResponse.json({
+        email: { ...toRow(r, L), reasonName: reason?.name || null, reasonStatus: reason?.status ?? null, retry: r.success ? null : retryLine(r.email_type) },
+      })
     }
-    // Offered as filter options so the page never has to guess what exists.
-    const typeCounts = Object.entries(
-      rows.reduce<Record<string, number>>((acc, r) => {
-        acc[r.email_type] = (acc[r.email_type] || 0) + 1
-        return acc
-      }, {}),
-    )
-      .map(([key, count]) => ({ key, count }))
-      .sort((a, b) => b.count - a.count)
 
-    // ── The filtered page ──────────────────────────────────────────────────
-    let q = supabaseAdmin
-      .from('email_log')
-      .select(COLUMNS, { count: 'exact' })
-      .order('created_at', { ascending: false })
+    const now = new Date()
+    const asked = sp.get('view') || 'all'
+    const view = ((EMAIL_VIEWS as readonly string[]).includes(asked) ? asked : 'all') as EmailView
+    const counts = Object.fromEntries(EMAIL_VIEWS.map(v => [v, L.log.filter(r => inEmailView(L.facts.get(r.id)!, v)).length])) as Record<EmailView, number>
 
-    if (failedOnly) q = q.eq('success', false)
-    if (type) q = q.eq('email_type', type)
-    if (recipient) q = q.ilike('recipient', `%${recipient}%`)
-    if (from) q = q.gte('created_at', from)
-    if (to) q = q.lte('created_at', to)
+    // The header: All, never capped, never filtered. People counted case-blind (Q4).
+    const all = L.log.filter(r => inEmailView(L.facts.get(r.id)!, 'all'))
+    const summary = {
+      emails: all.length,
+      accepted: all.filter(r => r.success).length,
+      refused: all.filter(r => !r.success).length,
+      people: new Set(all.map(r => r.recipient.trim().toLowerCase())).size,
+      firstAt: L.log.reduce<string | null>((m, r) => (!m || r.created_at < m ? r.created_at : m), null),
+      everyRow: L.log.length,
+    }
 
-    const start = (page - 1) * PAGE_SIZE
-    const { data, count, error } = await q.range(start, start + PAGE_SIZE - 1)
-    if (error) throw error
+    const inThisView = L.log.filter(r => inEmailView(L.facts.get(r.id)!, view))
+    const type = sp.get('type'), sent = sp.get('sent'), q = sp.get('q')
+    const rows = inThisView.filter(r =>
+      (!type || emailLabel(r.email_type) === type) &&
+      (!sent || withinSent(r.created_at, sent, now)) &&
+      matchesText([L.who.get(r.id)?.name, r.recipient, r.subject], q))
+    const dir = sp.get('dir') === 'asc' ? 1 : -1
+    rows.sort((a, b) => a.created_at.localeCompare(b.created_at) * dir || a.id.localeCompare(b.id))
 
+    // The Type chip offers labels, not stored strings, so it never shows snake_case.
+    const tally = new Map<string, number>()
+    inThisView.forEach(r => { const l = emailLabel(r.email_type); tally.set(l, (tally.get(l) || 0) + 1) })
+
+    const everything = sp.get('all') === '1'
+    const page = Math.max(1, parseInt(sp.get('page') || '1') || 1)
+    const totalPages = Math.max(1, Math.ceil(rows.length / PER_PAGE))
+    const shown = Math.min(page, totalPages)
     return NextResponse.json({
-      emails: data || [],
+      view,
+      rows: (everything ? rows : rows.slice((shown - 1) * PER_PAGE, shown * PER_PAGE)).map(r => toRow(r, L)),
+      total: rows.length,
+      page: shown,
+      totalPages,
+      perPage: PER_PAGE,
+      counts,
       summary,
-      typeCounts,
-      page,
-      pageSize: PAGE_SIZE,
-      filteredCount: count ?? 0,
-      totalPages: Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE)),
+      options: { types: Array.from(tally.entries()).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([k]) => k) },
     })
-  } catch (err: any) {
-    // The old route swallowed its failure into a 200 with an `error` string,
-    // which is precisely why nobody noticed it had never worked. A failure here
-    // is a failure: it gets a 500 and says so.
-    console.error('[admin/emails]', err?.message)
-    return NextResponse.json({ error: err?.message || 'Failed to read email_log' }, { status: 500 })
+  } catch (e: any) {
+    console.error('[admin/emails]', e?.message)
+    return NextResponse.json({ error: 'The send log could not be read' }, { status: 500 })
   }
 }

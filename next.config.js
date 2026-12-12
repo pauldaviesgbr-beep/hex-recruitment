@@ -42,6 +42,12 @@ const nextConfig = {
     // (design 25, decision 2). Not permanent: these are product decisions, and
     // a permanent redirect is cached by browsers past the point of undoing it.
     { source: '/pipeline', destination: '/applied', permanent: false },
+    // ADMIN ROUND 7: the Delivery page moved from /admin/emails to
+    // /admin/delivery (the menu always said Delivery, and it holds push too).
+    // A server redirect, before any page renders; Next keeps the query string,
+    // so /admin/emails?view=refused lands on /admin/delivery?view=refused.
+    // The APIs stay at /api/admin/emails and /api/admin/push.
+    { source: '/admin/emails', destination: '/admin/delivery', permanent: false },
     { source: '/offers', destination: '/applied?stage=offer', permanent: false },
     { source: '/pricing', destination: '/', permanent: true },
     { source: '/for-employers', destination: '/register/employer-free', permanent: true },
