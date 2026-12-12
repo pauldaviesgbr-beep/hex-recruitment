@@ -551,27 +551,24 @@ export default function ScheduleInterviewModal({
       const siteUrl = process.env.NEXT_PUBLIC_BASE_URL || window.location.origin
       const scheduleLink = `${siteUrl}/interview/schedule/${schedulingToken}`
 
-      // Notify candidate with the scheduling link — the route reads the token
-      // from the interview row itself, so the link cannot be forged.
-      await notify('interview_self_schedule', { applicationId, interviewId: interviewIdForLink })
+      // THE INVITE — the bell entry AND the scheduling-link EMAIL, both sent by
+      // the notifications route inside this one event (12 Dec 2026). The route
+      // checks we manage this application, then takes the candidate's address
+      // and the link from the interview row and its own scheduling token, so
+      // nothing here chooses who is emailed or where the button goes.
+      //
+      // AWAITED, so the toast can tell the truth. Without the email the
+      // candidate has nothing to click unless they open Thrive; the in-app
+      // message below carries the link too, which is why the move to Interview
+      // is still reported as done. Until 12 Dec this screen called the
+      // browser-facing send route for a type it never had, so the invite was
+      // refused (400) every time.
+      const invite = await notify('interview_self_schedule', { applicationId, interviewId: interviewIdForLink })
+      const inviteEmail: EmailOutcome = invite?.email ?? 'failed'
 
       // Update application status. stage_entered_at anchors the new
       // "N days in [Stage]" badge and the "Oldest in stage" sort order.
       await supabase.from('job_applications').update({ status: 'interview', status_updated_at: new Date().toISOString(), stage_entered_at: new Date().toISOString() }).eq('id', applicationId)
-
-      // THE SCHEDULING LINK — AWAITED, so the toast can tell the truth.
-      //
-      // /pipeline said "Moved to Interview. Schedule sent to <name>." whether
-      // or not this went. Unlike the offer, the scheduling LINK is the whole
-      // point: without it the candidate has nothing to click and no way to
-      // pick a slot. An in-app message follows below, but the email is what
-      // reaches somebody who is not watching Thrive.
-      const inviteEmail = await notifyByEmail({
-        to: candidateEmail,
-        type: 'interview_self_schedule_invite',
-        data: { candidateName, companyName: company, jobTitle, scheduleLink },
-        from: 'ScheduleInterviewModal',
-      })
 
       // Send in-app message
       await sendCandidateMessage(

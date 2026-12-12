@@ -60,6 +60,7 @@ export const EMAIL_TYPES: Record<string, { label: string; to: Audience }> = {
   interview_confirmed: { label: 'Interview confirmed', to: 'candidate' },
   interview_confirmed_employer: { label: 'Interview confirmed', to: 'employer' },
   interview_cancelled: { label: 'Interview cancelled', to: 'either' },
+  interview_self_schedule_invite: { label: 'Interview invite', to: 'candidate' },
   discoverability_notice: { label: 'Visibility notice', to: 'candidate' },
   discoverability_notice_test: { label: 'Visibility notice · test send', to: 'test' },
   discoverability_correction: { label: 'Visibility correction', to: 'candidate' },
