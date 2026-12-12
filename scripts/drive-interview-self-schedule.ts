@@ -184,16 +184,24 @@ async function main() {
     const bell = cpg.locator('button[aria-label^="Notifications"]').first()
     await bell.waitFor({ timeout: 60000 })
     await bell.click()
-    await cpg.waitForFunction(() => /invited you to schedule an interview/.test(document.body.innerText), null, { timeout: 30000 })
+    // Wait for the dropdown to finish fading in: an element carrying the text whose every ancestor is fully opaque.
+    // (The first run photographed it mid-fade.)
+    await cpg.waitForFunction(() => Array.from(document.querySelectorAll('p, span, div')).some(el => {
+      if (el.children.length || !/invited you to schedule an interview/.test(el.textContent || '')) return false
+      for (let n: Element | null = el; n; n = n.parentElement) if (getComputedStyle(n).opacity !== '1') return false
+      return true
+    }), null, { timeout: 30000 })
     await cpg.screenshot({ path: join(OUT, '03-candidate-notification.png') })
     check('the candidate\'s bell shows the invite', true)
     // Straight to THIS advert's conversation (the bell's own link shape), not the first one on the list.
     await cpg.goto(`${BASE}/messages?conversation=${convId}`, { waitUntil: 'domcontentloaded' })
-    await cpg.waitForFunction(() => /pick a time that works for you/i.test(document.body.innerText), null, { timeout: 30000 })
+    // Scoped to the conversation PANE. The list preview carries the whole message (cut off only by an ellipsis),
+    // so a page-wide text match was satisfied before the pane had loaded and the first run photographed an empty pane.
+    await cpg.waitForFunction(() => Array.from(document.querySelectorAll('[class*="messageText"]')).some(p => /pick a time that works for you/i.test(p.textContent || '')), null, { timeout: 30000 })
     await cpg.screenshot({ path: join(OUT, '04-candidate-message.png') })
     check('the candidate\'s message shows the invite and link', true)
     await cpg.goto(`${BASE}/interview/schedule/${token}`, { waitUntil: 'domcontentloaded' })
-    await cpg.waitForTimeout(4000)
+    await cpg.waitForFunction(() => /Schedule Your Interview/.test(document.body.innerText) && /\d{1,2}:\d{2}(am|pm)/.test(document.body.innerText), null, { timeout: 30000 })
     await cpg.screenshot({ path: join(OUT, '05-booking-page-from-the-link.png') })
     note(`booking page text: ${(await cpg.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 200)}`)
     await cctx.close()
