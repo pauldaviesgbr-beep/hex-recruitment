@@ -1,0 +1,26 @@
+/* Waitlist (admin round 8). Shared pieces in console, users, jobs and delivery .module.css. */
+
+/* The seats card: a title, a thin navy bar with "n of 100" beside it, one grey line. No percentage. */
+.seats { margin-top: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.seatsTitle { font-size: 13px; font-weight: 600; line-height: 1; color: var(--ink); }
+.barRow { display: flex; align-items: center; gap: 12px; }
+.bar { flex: 1; max-width: 420px; height: 6px; background: #EEF0F3; border-radius: 99px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: #1E3A8A; border-radius: 99px; }
+.barText { font-size: 12.5px; font-weight: 500; line-height: 1; color: var(--mute); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.seatsNote { font-size: 12.5px; line-height: 1.5; color: var(--mute); }
+
+/* Seat and place numbers: ink, right-aligned (the console's .n). */
+.num { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Company: a square-ish initials tile and the name, with a small grey tag where there is one. */
+.tile { border-radius: 7px; }
+.tileLg { border-radius: 10px; width: 44px; height: 44px; flex: 0 0 auto; }
+.co { min-width: 0; max-width: 280px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.co > b { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.contact { font-weight: 500 !important; }
+.tag { font-size: 11px; }
+.cardTag { display: block; margin-top: 4px; }
+.muted { font-size: 13px; color: var(--mute); }
+
+/* "only changes on a fresh sign-in", under the last sign-in date. */
+.note { display: block; margin-top: 2px; font-size: 11.5px; color: var(--faint); }
