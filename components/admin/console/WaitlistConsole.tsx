@@ -140,12 +140,16 @@ export default function WaitlistConsole() {
   const openRow = (id: string) => router.push(`/admin/waitlist/${id}${listQs ? `?${listQs}` : ''}`, { scroll: false })
   const closeRow = useCallback(() => router.push(`/admin/waitlist${listQs ? `?${listQs}` : ''}`, { scroll: false }), [router, listQs])
 
+  // The search box writes the address 300ms after TYPING, and only then. Reset
+  // and the address itself set the box without arming that write: a delayed
+  // write built from the old address put a cleared filter straight back (found
+  // by the round 8 drive: Reset on ?q=…&joined=7d landed on ?joined=7d).
   const [q, setQ] = useState(sp.get('q') || '')
-  useEffect(() => { setQ(sp.get('q') || '') }, [sp])
+  const typed = useRef(false)
+  useEffect(() => { if (!typed.current) setQ(sp.get('q') || '') }, [sp])
   useEffect(() => {
-    const cur = sp.get('q') || ''
-    if (q === cur) return
-    const t = setTimeout(() => go({ q: q || null }), 300)
+    if (!typed.current) return
+    const t = setTimeout(() => { typed.current = false; go({ q: q || null }) }, 300)
     return () => clearTimeout(t)
   }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -191,7 +195,7 @@ export default function WaitlistConsole() {
   if (sp.get('joined')) chips.push({ key: 'joined', label: `Joined: ${JOINED[sp.get('joined') as string] || sp.get('joined')}` })
   if (hasAdverts && sp.get('adverts')) chips.push({ key: 'adverts', label: `Adverts: ${(ADVERTS as Record<string, string>)[sp.get('adverts') as string] || sp.get('adverts')}` })
   const anyFilter = !!sp.get('q') || chips.length > 0
-  const resetFilters = () => { setQ(''); go({ q: null, joined: null, adverts: null }) }
+  const resetFilters = () => { typed.current = false; setQ(''); go({ q: null, joined: null, adverts: null }) }
   const menu = (key: string, label: string, items: [string, string][]) => !sp.get(key) && (
     <Dropdown label={<><Plus size={13} /> {label}</>} testid={`add-${key}`}>{close => (<>
       {items.map(([v, l]) => <button type="button" key={v} onClick={() => { close(); go({ [key]: v }) }}>{l}</button>)}
@@ -272,7 +276,7 @@ export default function WaitlistConsole() {
           <div className={u.tb}>
             <label className={u.search}>
               <Search size={15} strokeWidth={1.8} />
-              <input type="search" placeholder="Search company, name or email" value={q} onChange={e => setQ(e.target.value)}
+              <input type="search" placeholder="Search company, name or email" value={q} onChange={e => { typed.current = true; setQ(e.target.value) }}
                 aria-label="Search company, name or email" data-testid="wl-search" />
             </label>
             <button type="button" className={cx(c.b, c.bO, u.filtersBtn)} onClick={() => setPhoneFilters(f => !f)} aria-expanded={phoneFilters}>

@@ -241,7 +241,8 @@ async function main() {
       const ps = (await page.locator('[data-testid="panel-sub"]').innerText()).trim()
       check('panel: "Founding seat 1 of 100 · joined …"', /^Founding seat 1 of 100 · joined \d{1,2} \w+ \d{4}$/.test(ps), ps)
       const pt = await page.locator('[data-testid="wl-panel"]').innerText()
-      check('panel: Founding seat and Read-only badges, Contact / On Thrive / History', /Founding seat/.test(pt) && /Read-only/.test(pt) && /Contact/.test(pt) && /On Thrive/.test(pt) && /History/.test(pt))
+      // The block headings are uppercased by CSS, and innerText returns what is painted ("CONTACT"): case-blind.
+  check('panel: Founding seat and Read-only badges, Contact / On Thrive / History', /Founding seat/.test(pt) && /Read-only/.test(pt) && /\bContact\b/i.test(pt) && /\bOn Thrive\b/i.test(pt) && /\bHistory\b/i.test(pt))
       check('panel: live adverts, other adverts, applications received, last signed in with its note',
         /Live adverts/.test(pt) && /Other adverts/.test(pt) && /Applications received/.test(pt) && /Last signed in/.test(pt) && /only changes on a fresh sign-in/.test(pt))
       const em = (await page.locator('[data-testid="kv-email"]').innerText()).trim()
