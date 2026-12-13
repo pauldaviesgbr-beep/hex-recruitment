@@ -13,8 +13,10 @@
 .num { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* Company: a square-ish initials tile and the name, with a small grey tag where there is one. */
-.tile { border-radius: 7px; }
-.tileLg { border-radius: 10px; width: 44px; height: 44px; flex: 0 0 auto; }
+/* Doubled: .who span (0,1,1) sets line-height 1.3 and would beat .av (0,1,0), leaving
+   the initials stuck to the top of the tile (round 8 drive screenshot). */
+.tile.tile { border-radius: 7px; line-height: 32px; font-size: 12px; text-align: center; }
+.tileLg.tileLg { border-radius: 10px; width: 44px; height: 44px; line-height: 44px; font-size: 14px; text-align: center; flex: 0 0 auto; }
 .co { min-width: 0; max-width: 280px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .co > b { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; color: var(--ink); }
 .contact { font-weight: 500 !important; }

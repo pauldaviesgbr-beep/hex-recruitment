@@ -223,7 +223,7 @@ export default function WaitlistConsole() {
   const footer = view === 'seats'
     ? 'Business email signups get a seat straight away; personal-email signups wait for Paul’s approval.'
     : view === 'waiting' ? 'In the order they joined. Read-only.'
-    : 'Accounts that are ours. They never take a seat or count in any number.'
+    : 'Accounts that are ours. They never take a founding seat.'
 
   return (
     <div className={u.wrap}>
