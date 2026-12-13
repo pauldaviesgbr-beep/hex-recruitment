@@ -773,6 +773,12 @@ const ALL = [
   // the app's applications API and every bell notification failed for four
   // days. Static, plus PostgREST asked when reachable (SKIP, not FAIL, offline).
   { name: 'embedhints:prove', cmd: npm, args: ['run', 'embedhints:prove'] },
+  // AN EMPLOYER MAY NOT CHANGE THEIR OWN SEAT OR TEST FLAGS (13 Dec 2026). A
+  // pending freemail signup could approve itself into a founding seat, and any
+  // employer could set is_test / is_house or write its own subscription. Runs the
+  // fix inside one transaction that always raises, so nothing commits. Needs
+  // SUPABASE_ACCESS_TOKEN, so it SKIPS (exit 2) without it.
+  { name: 'protectedcols:prove', cmd: npm, args: ['run', 'protectedcols:prove'], couldNotRun: 2 },
   // THE PREVIEW-ONLY ADMIN MUST BE GONE BEFORE ANY MERGE (Paul's condition,
   // 7 Dec 2026). Marked slow so it runs only in the full pre-merge verify:
   // pushes work while the branch needs the preview admin, and the run that
