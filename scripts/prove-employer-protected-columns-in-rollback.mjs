@@ -8,8 +8,9 @@
 // "just to test it". This sends ONE transaction through the Management API:
 //
 //   begin;
-//   <scripts/employer-protected-columns.proposed.sql, read from the file, verbatim>
-//     (once the fix is a migration, point FIX_SQL at the migration file instead)
+//   <supabase/migrations/20261213231756_employer_protected_columns.sql, read from the file, verbatim>
+//     (applied 13 Dec 2026. Re-installing it inside the transaction changes nothing live;
+//     --control drops the two triggers inside the transaction only, so it still fails)
 //   put the employer fixture at approval_status 'pending' (a freemail signup awaiting Paul);
 //   every attempt, made as the real roles (authenticated with the fixture's claims,
 //     anon, or service_role) inside its own sub-block, so a refusal is recorded and
@@ -48,13 +49,16 @@ async function run(sql) {
   return { ok: res.ok, status: res.status, text: await res.text() }
 }
 
-const FIX_SQL = 'scripts/employer-protected-columns.proposed.sql'
-let FIX = readFileSync(FIX_SQL, 'utf8')
+const FIX_SQL = 'supabase/migrations/20261213231756_employer_protected_columns.sql'
+// The checkout may carry CRLF (git autocrlf on Windows). Normalise, or --control's
+// trigger-removal pattern cannot match and the control refuses to run.
+let FIX = readFileSync(FIX_SQL, 'utf8').replace(/\r\n/g, '\n')
 if (CONTROL) {
   const before = FIX
   FIX = FIX.replace(/\ncreate trigger trg_guard_employer_profile_protected_columns[\s\S]*?;\n/, '\n')
            .replace(/\ncreate trigger trg_guard_employer_subscription_writes[\s\S]*?;\n/, '\n')
-  if (FIX === before || /create trigger/.test(FIX)) { console.log('FAIL  --control could not remove the two create trigger lines'); process.exit(1) }
+  // Statement starts only: the migration's own header comment says "create trigger" in prose.
+  if (FIX === before || /^create trigger/m.test(FIX)) { console.log('FAIL  --control could not remove the two create trigger lines'); process.exit(1) }
 }
 
 const EMP = 'dda822a2-7fc1-4d6d-b208-66e8c021630a'  // pauldavies.gbr+employer@gmail.com (Thrive Test Employer)
@@ -170,7 +174,7 @@ if (r.ok || !m) {
   }
   const trig = results.find(x => x.i === 'triggers')
   console.log('')
-  check(`inside the transaction: ${CONTROL ? '0' : '2'} guard triggers present`, trig && String(trig.value) === (CONTROL ? String(before.live_triggers) : '2'), trig ? String(trig.value) : 'none')
+  check(`inside the transaction: ${CONTROL ? '0' : '2'} guard triggers present`, trig && String(trig.value) === (CONTROL ? '0' : '2'), trig ? String(trig.value) : 'none')
   check('every attempt reported back', results.filter(x => x.i !== 'triggers').length === live.length, `${results.length - 1} of ${live.length}`)
 }
 
@@ -180,7 +184,8 @@ check('the employer fixture\'s profile is exactly as it was', after.emp_profile 
 check('the employer fixture\'s subscription is exactly as it was', after.emp_sub === before.emp_sub, after.emp_sub === before.emp_sub ? 'unchanged' : 'CHANGED')
 check('no candidate employer row or subscription left behind (census 0)', Number(after.cand_profiles) === 0 && Number(after.cand_subs) === 0, `${after.cand_profiles} / ${after.cand_subs}`)
 check('the live guard triggers are as they were before the run', after.live_triggers === before.live_triggers && after.live_fns === before.live_fns, `triggers ${after.live_triggers}, functions ${after.live_fns}`)
-console.log(`       (live triggers today: ${after.live_triggers}. 0 means the fix is not applied to production yet.)`)
+// Applied 13 Dec 2026 (migration 20261213231756): from here on the two guards must be LIVE.
+check('the fix is live on the database: both guard triggers and both functions present', Number(after.live_triggers) === 2 && Number(after.live_fns) === 2, `triggers ${after.live_triggers}, functions ${after.live_fns}`)
 
 console.log(bad ? `\n${bad} FAILED` : '\nall passed')
 process.exitCode = bad ? 1 : 0
