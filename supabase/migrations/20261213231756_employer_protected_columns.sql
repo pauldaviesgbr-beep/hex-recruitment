@@ -1,8 +1,8 @@
--- EMPLOYERS MAY NOT CHANGE THEIR OWN SEAT OR TEST FLAGS. (Proposed, 13 Dec 2026.)
+-- EMPLOYERS MAY NOT CHANGE THEIR OWN SEAT OR TEST FLAGS. Applied 13 Dec 2026 on Paul's go.
 --
--- NOT APPLIED. This file is what scripts/prove-employer-protected-columns-in-rollback.mjs
--- runs inside a transaction that can only roll back. Applying it waits for Paul's go;
--- once applied it becomes a migration and this file is deleted.
+-- Proven first in a transaction that could only roll back (20 of 20; 13 FAILED with the
+-- two create trigger lines removed). scripts/prove-employer-protected-columns-in-rollback.mjs
+-- still runs this file the same way, inside a rolled-back transaction, in npm run verify.
 --
 -- THE HOLE (admin round 8 diagnosis, 12 Dec 2026): a signed-in employer holds UPDATE on
 -- every column of their own employer_profiles row (no column rule, no trigger), and
