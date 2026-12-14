@@ -94,6 +94,7 @@
     "admindelivery:prove": "npx tsx scripts/prove-admin-delivery.ts",
     "emailtypes:prove": "npx tsx scripts/prove-email-types.ts",
     "embedhints:prove": "npx tsx scripts/prove-embed-hints.ts",
+    "protectedcols:prove": "node scripts/prove-employer-protected-columns-in-rollback.mjs",
     "nopreviewadmin:prove": "node scripts/prove-no-preview-admin.mjs",
     "salaryqualifier:prove": "npx tsx scripts/prove-salary-qualifier.ts",
     "signedimage:prove": "node scripts/prove-signed-image-fallback.mjs",
