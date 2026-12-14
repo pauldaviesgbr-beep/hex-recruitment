@@ -1,6 +1,7 @@
 import 'server-only'
 import { Resend } from 'resend'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { waitUntil } from '@vercel/functions'
 
 if (!process.env.RESEND_API_KEY) {
   console.warn('RESEND_API_KEY is not set — emails will not be sent')
@@ -31,6 +32,15 @@ function maskAddress(to: string): string {
  * NOT awaited by the caller for the same reason: a slow log write must not
  * delay or fail a send. The promise is fired and its rejection handled here.
  *
+ * BUT IT IS HANDED TO waitUntil, AND THAT IS NOT OPTIONAL. A promise nobody
+ * waits for is cut off when a serverless function returns: a route that sends
+ * and then responds straight away lost its log row, so the email log under-
+ * counted exactly the sends that happen last. Found 14 Dec 2026 while proving
+ * the founding-approval email, which had been dropped since August in the same
+ * way — and the log was the instrument meant to show it. waitUntil keeps the
+ * function alive until the insert settles without delaying the response.
+ * Outside a Vercel request (scripts, local runs) it is a no-op.
+ *
  * The FULL address is stored, unlike the console line above it, which masks.
  * That is the point of the table — "which address bounced" was unanswerable
  * this morning precisely because the only record we had was masked.
@@ -44,7 +54,7 @@ function recordSend(row: {
   error?: string | null
 }): void {
   try {
-    void supabaseAdmin
+    const write = supabaseAdmin
       .from('email_log')
       .insert({
         recipient: row.recipient,
@@ -54,9 +64,16 @@ function recordSend(row: {
         provider_message_id: row.providerMessageId ?? null,
         error: row.error ?? null,
       })
-      .then(({ error }) => {
-        if (error) console.error('[Email] send-log insert failed:', error.message)
-      })
+      .then(
+        ({ error }) => {
+          if (error) console.error('[Email] send-log insert failed:', error.message)
+        },
+        (err: any) => {
+          console.error('[Email] send-log insert rejected:', err?.message)
+        },
+      )
+    // The query builder's .then gives a PromiseLike; waitUntil needs a Promise.
+    waitUntil(Promise.resolve(write))
   } catch (err: any) {
     console.error('[Email] send-log insert threw:', err?.message)
   }

@@ -126,12 +126,21 @@ async function handle(req: NextRequest) {
     .update({ approval_status: 'approved' })
     .eq('user_id', userId)
 
+  // THE SEND IS AWAITED. Until 14 Dec 2026 it was fired and left while the
+  // response returned at once, and a serverless function is frozen the moment
+  // it responds — so the "you're in" email almost never ran. Since email_log
+  // began in August, 11 review requests went out and ONE approval email was
+  // ever attempted, failing with "the request could not be resolved": a send
+  // cut off mid-flight. Every employer approved by this link in that time was
+  // admitted and never told. Waiting costs the admin a second on a page
+  // nobody else sees, and it lets the page say whether the email went.
+  let emailOutcome: 'sent' | 'failed' | 'no-address' = 'no-address'
   if (profile.email) {
     const companyName = profile.company_name || 'there'
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || new URL(req.url).origin
     const firstName = escapeHtml(((profile.contact_name as string) || '').split(' ')[0] || '')
     const approvedSubject = "You're in — your Thrive account is approved"
-    sendEmail(
+    const sent = await sendEmail(
       profile.email,
       approvedSubject,
       emailLayout(approvedSubject, `
@@ -147,13 +156,25 @@ async function handle(req: NextRequest) {
       undefined,
       undefined,
       { emailType: 'founding_approved' },
-    ).catch(err => console.error('[approve-founding] employer email failed', err))
+    ).catch((err: any) => ({ success: false as const, error: String(err?.message || err) }))
+    emailOutcome = sent.success ? 'sent' : 'failed'
+    if (!sent.success) console.error('[approve-founding] employer email failed', { userId, error: sent.error })
   }
+
+  // The approval stands either way: the profile and the subscription are
+  // already written. What changes is whether the page may claim the employer
+  // was told — it says so only when the send returned success.
+  const emailLine =
+    emailOutcome === 'sent'
+      ? 'Confirmation email sent to the employer.'
+      : emailOutcome === 'failed'
+        ? '<strong>The confirmation email did NOT send</strong>, so the employer has not been told. The approval itself stands. Let them know by hand.'
+        : '<strong>No email address on this profile</strong>, so no confirmation email was sent. The approval itself stands.'
 
   return htmlResponse(
     200,
     'Approved',
-    `Approved <strong>${escapeHtml(profile.company_name || profile.email || userId)}</strong>. Founding spot consumed (${claimed + 1}/${EMPLOYER_COHORT_CAP}). Confirmation email sent to the employer.`,
+    `Approved <strong>${escapeHtml(profile.company_name || profile.email || userId)}</strong>. Founding spot consumed (${claimed + 1}/${EMPLOYER_COHORT_CAP}). ${emailLine}`,
   )
 }
 
