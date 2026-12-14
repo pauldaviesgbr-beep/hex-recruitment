@@ -803,6 +803,15 @@ const ALL = [
   // nothing else. Watched failing on purpose by un-staging the icon —
   // exactly run #4's state — one named failure, exit 1, green on restore.
   { name: 'iosassets:prove', cmd: npm, args: ['run', 'iosassets:prove'] },
+  // emailsends:prove EXISTS BECAUSE THE FOUNDING-APPROVAL EMAIL NEVER SENT.
+  // approve-founding fired sendEmail and returned; a serverless function is
+  // frozen when it responds, so from Aug to 14 Dec 2026 the "you're in" email
+  // ran once (and failed mid-flight). Every sendEmail( must be awaited, returned
+  // or handed to waitUntil, and recordSend must waitUntil its log write.
+  // Filesystem only, fast tier. Inline fixtures flag a bare send; zero-guard on
+  // 20 sites. Watched failing on main's three files: 4 named failures, exit 1;
+  // green on restore.
+  { name: 'emailsends:prove', cmd: npm, args: ['run', 'emailsends:prove'] },
   // swiftdecl:prove EXISTS BECAUSE iOS BUILD #32 FAILED TO COMPILE. 4001f7d
   // declared View.cardRow() a second time in ThriveNativeViews.swift, an
   // invalid redeclaration. Nothing on Windows compiles Swift, jobcards:prove

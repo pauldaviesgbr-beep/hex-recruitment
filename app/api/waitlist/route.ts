@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { sendEmail } from '@/lib/email'
+import { waitUntil } from '@vercel/functions'
 import { EMPLOYER_COHORT_CAP } from '@/lib/constants/cohort'
 import { foundingPhraseShort } from '@/lib/trialUtils'
 import { emailLayout, ctaButton } from '@/emails/layout'
@@ -50,15 +51,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to join waitlist' }, { status: 500 })
     }
 
-    // Send confirmation email (fire and forget — don't block response)
-    sendEmail(
+    // Send the confirmation without blocking the response — but through
+    // waitUntil, so the function stays alive until it finishes. A bare
+    // fire-and-forget promise is cut off when a serverless function returns;
+    // the founding-approval email was lost that way from August to 14 Dec 2026.
+    waitUntil(sendEmail(
       email.trim(),
       "You're on the Thrive waitlist — we'll be in touch soon",
       buildConfirmationEmail(name || ''),
       undefined,
       undefined,
       { emailType: 'waitlist_confirmation' },
-    ).catch(() => {})
+    ).catch(() => {}))
 
     return NextResponse.json({ success: true })
   } catch {
