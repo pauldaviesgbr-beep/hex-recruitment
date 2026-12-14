@@ -54,6 +54,8 @@ a.row:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 @media (max-width: 767px) {
   .card { padding: 14px; }
   .row { display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 10px 12px; }
-  .row .to, .row .when, .row .n, .row .chev { display: none; }
+  /* Every desktop column goes, .quiet included: it carries "Not sent yet" and the sign-in note,
+     which line2 already says (the first build showed them twice on a phone). */
+  .row .to, .row .when, .row .quiet, .row .n, .row .chev { display: none; }
   .line2 { display: block; font-size: 12px; line-height: 1.4; color: var(--mute); }
 }
