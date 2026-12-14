@@ -762,6 +762,8 @@ const ALL = [
   { name: 'adminmessages:prove', cmd: npm, args: ['run', 'adminmessages:prove'] },
   { name: 'adminreviews:prove', cmd: npm, args: ['run', 'adminreviews:prove'] },
   { name: 'admindelivery:prove', cmd: npm, args: ['run', 'admindelivery:prove'] },
+  // Admin round 8: the Waitlist page's rules on rows, and the route proven read-only and tied to the homepage's seat count.
+  { name: 'adminwaitlist:prove', cmd: npm, args: ['run', 'adminwaitlist:prove'] },
   // EVERY EMAIL TYPE ASKED FOR HAS A TEMPLATE, and the interview self-schedule
   // invite is sent only by the signed-in notify route (12 Dec 2026). It asked
   // /api/email/send for a type that route never had, and every invite got a
