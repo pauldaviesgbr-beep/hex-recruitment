@@ -68,7 +68,7 @@ function EmailRow({ r }: { r: SettingsEmailRow }) {
         <span className={st.to}>{to}</span>
         <span className={st.quiet}>{note}</span>
         <span className={st.n} />
-        <span />
+        <span className={st.chev} aria-hidden="true" />
         <span className={st.line2}>{to} · {note}</span>
       </div>
     )
@@ -154,7 +154,7 @@ export default function SettingsConsole() {
               <span className={st.to}>To {d.signIn.audience}</span>
               <span className={st.quiet}>{d.signIn.note}</span>
               <span className={st.n} />
-              <span />
+              <span className={st.chev} aria-hidden="true" />
               <span className={st.line2}>To {d.signIn.audience} · {d.signIn.note}</span>
             </div>
           </div>

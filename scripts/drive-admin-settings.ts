@@ -253,18 +253,30 @@ async function main() {
         return { inside: B.right <= R.right + 0.5 && A.right <= B.left + 0.5, ellipsis: getComputedStyle(addr).textOverflow }
       })
       check(`${w}: the admin address stays inside its row, the badge beside it, ellipsis set`, a.inside && a.ellipsis === 'ellipsis')
-      if (w === 390) {
-        const twoLine = await page.evaluate(() => { const r = document.querySelector('[data-testid="email-row"]') as HTMLElement; return getComputedStyle(r).flexDirection })
-        check('390: each email row is two lines (label, then "To … · last … · n in 30 days")', twoLine === 'column')
-        const firstLine2 = await page.evaluate(() => (document.querySelector('[data-testid="email-row"] [class*="line2"]') as HTMLElement)?.innerText || '')
-        check('390: the second line reads "To … · last … · n in 30 days"', /^To \w+ · last \d{1,2} \w+.* · \d+ in 30 days$/.test(firstLine2), firstLine2)
-        // EVERY row, not the first: on a phone a row shows the label and ONE second line, nothing else.
-        // (The first build passed the check above while every "Not sent yet" row printed its note twice.)
-        const notTwo = await page.evaluate(() => Array.from(document.querySelectorAll('[data-testid="email-row"]'))
-          .map(r => ({ label: r.getAttribute('data-label'), lines: (r as HTMLElement).innerText.split('\n').map(s => s.trim()).filter(Boolean) }))
-          .filter(r => r.lines.length !== 2 || r.lines[0] !== r.label || !r.lines[1].startsWith('To ')))
-        check('390: every email row is exactly two lines, the label then "To …", nothing repeated', notTwo.length === 0,
-          notTwo.length ? `${notTwo.length} rows, e.g. ${JSON.stringify(notTwo[0].lines)}` : '')
+      // Rows, measured on EVERY row (Claude Design, 14 Dec): below 900px the phone's two-line layout,
+      // the label then "To … · last … · n in 30 days" (or the "Not sent yet" note), with the chevron
+      // kept on linked rows; 900px and up, the five columns. The first build passed a check that read
+      // only the first row while every "Not sent yet" row printed its note twice.
+      const rowsAt = await page.evaluate(() => Array.from(document.querySelectorAll('[data-testid="email-row"]')).map(r => {
+        const chev = r.querySelector('svg')
+        return {
+          label: r.getAttribute('data-label'), linked: r.tagName === 'A',
+          lines: (r as HTMLElement).innerText.split('\n').map(s => s.trim()).filter(Boolean),
+          tracks: getComputedStyle(r).gridTemplateColumns.split(' ').filter(Boolean).length,
+          chevron: !!chev && (chev as unknown as HTMLElement).checkVisibility() && chev.getBoundingClientRect().width > 0,
+        }
+      }))
+      if (w < 900) {
+        const notTwo = rowsAt.filter(r => r.lines.length !== 2 || r.lines[0] !== r.label || !r.lines[1].startsWith('To '))
+        check(`${w}: every email row is exactly two lines, the label then "To …", nothing repeated`, notTwo.length === 0,
+          notTwo.length ? `${notTwo.length} of ${rowsAt.length} rows, e.g. ${JSON.stringify(notTwo[0].lines)}` : `${rowsAt.length} rows`)
+        const sent = rowsAt.find(r => r.linked)
+        check(`${w}: a sent row's second line reads "To … · last … · n in 30 days"`, !!sent && /^To \w+ · last \d{1,2} \w+.* · \d+ in 30 days$/.test(sent.lines[1] || ''), sent?.lines[1] || '')
+        const chevWrong = rowsAt.filter(r => r.chevron !== r.linked)
+        check(`${w}: the chevron is kept on every linked row, and only there`, chevWrong.length === 0, chevWrong.length ? `${chevWrong.length} rows, e.g. ${chevWrong[0].label}` : '')
+      } else {
+        const notFive = rowsAt.filter(r => r.tracks !== 5)
+        check(`${w}: every email row keeps the five columns`, notFive.length === 0, notFive.length ? `${notFive.length} rows, e.g. ${notFive[0].label} (${notFive[0].tracks})` : '')
       }
       const order = await page.evaluate(() => ['subscriptions', 'admins', 'emails', 'sectors', 'tags'].map(id => Math.round(document.querySelector(`[data-testid="card-${id}"]`)!.getBoundingClientRect().top)))
       if (w < 1280) check(`${w}: one column, in order Subscriptions, Admins, Emails, Sectors, Job tags`, order.every((t, i) => i === 0 || order[i - 1] < t), order.join(','))

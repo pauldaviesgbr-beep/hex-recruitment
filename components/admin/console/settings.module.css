@@ -50,12 +50,19 @@ a.row:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 .more { background: none; border: 0; padding: 0; font: inherit; font-size: 12.5px; font-weight: 500; line-height: 28px; color: var(--blue); text-decoration: underline; cursor: pointer; }
 .none { font-size: 13px; color: var(--mute); }
 
-/* On a phone each email row is two lines: the label, then "To … · last … · n in 30 days". */
-@media (max-width: 767px) {
-  .card { padding: 14px; }
-  .row { display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 10px 12px; }
+/* Below 900px each email row is two lines: the label, then "To … · last … · n in 30 days" (or the
+   "Not sent yet" note), with the chevron kept on linked rows in its own column. Claude Design, 14 Dec:
+   at 820 the five columns wrapped "To candidates" and "Last sent 14 Dec" onto two lines each.
+   900px and up keeps the five columns. */
+@media (max-width: 899px) {
+  .row { grid-template-columns: minmax(0, 1fr) 14px; column-gap: 10px; row-gap: 3px; padding: 10px 12px; }
   /* Every desktop column goes, .quiet included: it carries "Not sent yet" and the sign-in note,
      which line2 already says (the first build showed them twice on a phone). */
-  .row .to, .row .when, .row .quiet, .row .n, .row .chev { display: none; }
-  .line2 { display: block; font-size: 12px; line-height: 1.4; color: var(--mute); }
+  .row .to, .row .when, .row .quiet, .row .n { display: none; }
+  .label { grid-column: 1; grid-row: 1; }
+  .line2 { display: block; grid-column: 1; grid-row: 2; font-size: 12px; line-height: 1.4; color: var(--mute); }
+  .chev { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+}
+@media (max-width: 767px) {
+  .card { padding: 14px; }
 }
