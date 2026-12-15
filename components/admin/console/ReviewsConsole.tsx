@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { useAdminToken } from '@/lib/admin-context'
 import { useAdminFetch, Failed, Empty, Skeleton, cx, initials, shortDate, useDismiss, consoleStyles as c } from './ui'
+import { useListAddress } from './useListAddress'
 import { DialogShell } from './JobsConsole'
 import u from './users.module.css'
 import j from './jobs.module.css'
@@ -159,25 +160,12 @@ export default function ReviewsConsole() {
   const data = list.state === 'ok' ? list.data : list.state === 'loading' ? lastGood : null
 
   // ── the address ───────────────────────────────────────────────────────────
-  const go = useCallback((changes: Record<string, string | null>) => {
-    const p = new URLSearchParams(sp.toString())
-    Object.entries(changes).forEach(([k, v]) => (v === null || v === '' ? p.delete(k) : p.set(k, v)))
-    if (!('page' in changes)) p.delete('page')
-    const base = openId ? `/admin/reviews/${openId}` : '/admin/reviews'
-    router.replace(p.toString() ? `${base}?${p.toString()}` : base, { scroll: false })
-  }, [sp, openId, router])
+  const { go, q, type, reset: resetFilters } = useListAddress({
+    path: openId ? `/admin/reviews/${openId}` : '/admin/reviews', view, defaultView: DEFAULT_VIEW,
+  })
   const listQs = qsString
   const openReview = (id: string) => router.push(`/admin/reviews/${id}${listQs ? `?${listQs}` : ''}`, { scroll: false })
   const closeReview = useCallback(() => router.push(`/admin/reviews${listQs ? `?${listQs}` : ''}`, { scroll: false }), [router, listQs])
-
-  const [q, setQ] = useState(sp.get('q') || '')
-  useEffect(() => { setQ(sp.get('q') || '') }, [sp])
-  useEffect(() => {
-    const cur = sp.get('q') || ''
-    if (q === cur) return
-    const t = setTimeout(() => go({ q: q || null }), 300)
-    return () => clearTimeout(t)
-  }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [hi, setHi] = useState(-1)
   useEffect(() => { setHi(-1) }, [qsString])
@@ -257,7 +245,6 @@ export default function ReviewsConsole() {
   if (sp.get('rating')) chips.push({ key: 'rating', label: `Rating: ${sp.get('rating')} / 5` })
   if (sp.get('posted')) chips.push({ key: 'posted', label: `Posted: ${POSTED[sp.get('posted') as string] || sp.get('posted')}` })
   const anyFilter = FILTER_KEYS.some(k => sp.get(k))
-  const resetFilters = () => { setQ(''); go({ q: null, employer: null, rating: null, posted: null }) }
   const menu = (key: string, label: string, items: [string, string][]) => !sp.get(key) && (
     <Dropdown label={<><Plus size={13} /> {label}</>} testid={`add-${key}`}>{close => (<>
       {items.length ? items.map(([v, l]) => <button type="button" key={v} onClick={() => { close(); go({ [key]: v }) }}>{l}</button>)
@@ -355,7 +342,7 @@ export default function ReviewsConsole() {
           <div className={u.tb}>
             <label className={u.search}>
               <Search size={15} strokeWidth={1.8} />
-              <input type="search" placeholder="Search employer or review" value={q} onChange={e => setQ(e.target.value)} aria-label="Search employer or review" data-testid="rev-search" />
+              <input type="search" placeholder="Search employer or review" value={q} onChange={e => type(e.target.value)} aria-label="Search employer or review" data-testid="rev-search" />
             </label>
             <button type="button" className={cx(c.b, c.bO, u.filtersBtn)} onClick={() => setPhoneFilters(f => !f)} aria-expanded={phoneFilters}>
               <SlidersHorizontal size={15} strokeWidth={1.8} /> Filters{chips.length ? ` ${chips.length}` : ''}

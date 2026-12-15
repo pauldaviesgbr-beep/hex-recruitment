@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import { useAdminToken } from '@/lib/admin-context'
 import { useAdminFetch, Failed, Empty, Skeleton, cx, initials, shortDate, useDismiss, consoleStyles as c } from './ui'
+import { useListAddress } from './useListAddress'
 import u from './users.module.css'
 import j from './jobs.module.css'
 import { roleFromTitle } from '@/lib/jobTitle'
@@ -161,25 +162,12 @@ export default function JobsConsole() {
   const reload = useCallback(() => setTick(t => t + 1), [])
 
   // ── the address ───────────────────────────────────────────────────────────
-  const go = useCallback((changes: Record<string, string | null>, opts?: { keepPage?: boolean }) => {
-    const p = new URLSearchParams(sp.toString())
-    Object.entries(changes).forEach(([k, v]) => (v === null || v === '' ? p.delete(k) : p.set(k, v)))
-    if (!opts?.keepPage && !('page' in changes)) p.delete('page')
-    const base = openId ? `/admin/jobs/${openId}` : '/admin/jobs'
-    router.replace(p.toString() ? `${base}?${p.toString()}` : base, { scroll: false })
-  }, [sp, openId, router])
+  const { go, q, type, reset: resetFilters } = useListAddress({
+    path: openId ? `/admin/jobs/${openId}` : '/admin/jobs', view, defaultView: 'live',
+  })
   const listQs = qsString
   const openJob = (id: string) => router.push(`/admin/jobs/${id}${listQs ? `?${listQs}` : ''}`, { scroll: false })
   const closeJob = useCallback(() => router.push(`/admin/jobs${listQs ? `?${listQs}` : ''}`, { scroll: false }), [router, listQs])
-
-  const [q, setQ] = useState(sp.get('q') || '')
-  useEffect(() => { setQ(sp.get('q') || '') }, [sp])
-  useEffect(() => {
-    const cur = sp.get('q') || ''
-    if (q === cur) return
-    const t = setTimeout(() => go({ q: q || null }), 300)
-    return () => clearTimeout(t)
-  }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── selection, highlight, columns ───────────────────────────────────────
   const [selected, setSelected] = useState<Map<string, Row>>(new Map())
@@ -280,7 +268,6 @@ export default function JobsConsole() {
   if (sp.get('posted')) chips.push({ key: 'posted', label: `Posted: ${POSTED[sp.get('posted') as string] || sp.get('posted')}` })
   if (sp.get('sector')) chips.push({ key: 'sector', label: `Sector: ${sp.get('sector')}` })
   const anyFilter = FILTER_KEYS.some(k => sp.get(k))
-  const resetFilters = () => { setQ(''); go({ q: null, company: null, source: null, location: null, posted: null, sector: null }) }
   const opts = data?.options
   const menu = (key: string, label: string, items: [string, string][]) => !sp.get(key) && (
     <Dropdown label={<><Plus size={13} /> {label}</>} testid={`add-${key}`}>{close => (<>
@@ -366,7 +353,7 @@ export default function JobsConsole() {
         <div className={u.tb}>
           <label className={u.search}>
             <Search size={15} strokeWidth={1.8} />
-            <input type="search" placeholder="Search title or company" value={q} onChange={e => setQ(e.target.value)} aria-label="Search title or company" data-testid="jobs-search" />
+            <input type="search" placeholder="Search title or company" value={q} onChange={e => type(e.target.value)} aria-label="Search title or company" data-testid="jobs-search" />
           </label>
           <button type="button" className={cx(c.b, c.bO, u.filtersBtn)} onClick={() => setPhoneFilters(f => !f)} aria-expanded={phoneFilters}>
             <SlidersHorizontal size={15} strokeWidth={1.8} /> Filters{chips.length ? ` ${chips.length}` : ''}

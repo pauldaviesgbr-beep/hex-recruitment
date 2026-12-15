@@ -23,6 +23,7 @@ import {
 import { useAdminToken } from '@/lib/admin-context'
 import SignedLink from '@/components/SignedLink'
 import { useAdminFetch, Failed, Empty, Skeleton, cx, initials, shortDate, dayLabel, useDismiss, consoleStyles as c } from './ui'
+import { useListAddress } from './useListAddress'
 import u from './users.module.css'
 
 type View = 'all' | 'candidates' | 'employers' | 'nosignin' | 'nocv' | 'hidden' | 'banned' | 'test'
@@ -126,15 +127,9 @@ export default function UsersConsole() {
   const data = list.state === 'ok' ? list.data : list.state === 'loading' ? lastGood : null
 
   // ── the address ───────────────────────────────────────────────────────────
-  const go = useCallback((changes: Record<string, string | null>, opts?: { keepPage?: boolean; base?: string; push?: boolean }) => {
-    const p = new URLSearchParams(sp.toString())
-    Object.entries(changes).forEach(([k, v]) => (v === null || v === '' ? p.delete(k) : p.set(k, v)))
-    if (!opts?.keepPage && !('page' in changes)) p.delete('page')
-    const base = opts?.base ?? (openId ? `/admin/users/${openId}` : '/admin/users')
-    const url = p.toString() ? `${base}?${p.toString()}` : base
-    if (opts?.push) router.push(url, { scroll: false })
-    else router.replace(url, { scroll: false })
-  }, [sp, openId, router])
+  const { go, q, type, reset: resetFilters } = useListAddress({
+    path: openId ? `/admin/users/${openId}` : '/admin/users', view, defaultView: 'candidates',
+  })
 
   const listQs = useMemo(() => {
     const p = new URLSearchParams(qsString)
@@ -142,16 +137,6 @@ export default function UsersConsole() {
   }, [qsString])
   const openPerson = (id: string) => router.push(`/admin/users/${id}${listQs ? `?${listQs}` : ''}`, { scroll: false })
   const closePerson = useCallback(() => router.push(`/admin/users${listQs ? `?${listQs}` : ''}`, { scroll: false }), [router, listQs])
-
-  // search box: typed locally, written to the address after a pause
-  const [q, setQ] = useState(sp.get('q') || '')
-  useEffect(() => { setQ(sp.get('q') || '') }, [sp])
-  useEffect(() => {
-    const cur = sp.get('q') || ''
-    if (q === cur) return
-    const t = setTimeout(() => go({ q: q || null }), 300)
-    return () => clearTimeout(t)
-  }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── selection, highlight, columns ───────────────────────────────────────
   const [selected, setSelected] = useState<Map<string, Person>>(new Map())
@@ -246,12 +231,11 @@ export default function UsersConsole() {
   if (sp.get('joined')) chips.push({ key: 'joined', label: `Joined: ${JOINED[sp.get('joined') as string] || sp.get('joined')}` })
   if (sp.get('status')) chips.push({ key: 'status', label: `Status: ${STATUS[sp.get('status') as string] || sp.get('status')}` })
   const anyFilter = FILTER_KEYS.some(k => sp.get(k))
-  const resetFilters = () => { setQ(''); go({ q: null, cv: null, source: null, joined: null, status: null }) }
 
   const sortBy = (key: string) => {
     const cur = sp.get('sort') || 'joined'
     const dir = cur === key && sp.get('dir') !== 'asc' ? 'asc' : 'desc'
-    go({ sort: key, dir }, { keepPage: false })
+    go({ sort: key, dir })
   }
 
   const filterMenus = (
@@ -326,7 +310,7 @@ export default function UsersConsole() {
         <div className={u.tb}>
           <label className={u.search}>
             <Search size={15} strokeWidth={1.8} />
-            <input type="search" placeholder="Search name or email" value={q} onChange={e => setQ(e.target.value)} aria-label="Search name or email" data-testid="users-search" />
+            <input type="search" placeholder="Search name or email" value={q} onChange={e => type(e.target.value)} aria-label="Search name or email" data-testid="users-search" />
           </label>
           <button type="button" className={cx(c.b, c.bO, u.filtersBtn)} onClick={() => setPhoneFilters(f => !f)} aria-expanded={phoneFilters}>
             <SlidersHorizontal size={15} strokeWidth={1.8} /> Filters{chips.length ? ` ${chips.length}` : ''}

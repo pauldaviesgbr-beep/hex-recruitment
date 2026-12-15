@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { useAdminToken } from '@/lib/admin-context'
 import { useAdminFetch, Failed, Empty, Skeleton, cx, initials, shortDate, useDismiss, consoleStyles as c } from './ui'
+import { useListAddress } from './useListAddress'
 import u from './users.module.css'
 import j from './jobs.module.css'
 import a from './applications.module.css'
@@ -159,25 +160,12 @@ export default function MessagesConsole() {
   const data = list.state === 'ok' ? list.data : list.state === 'loading' ? lastGood : null
 
   // ── the address ───────────────────────────────────────────────────────────
-  const go = useCallback((changes: Record<string, string | null>) => {
-    const p = new URLSearchParams(sp.toString())
-    Object.entries(changes).forEach(([k, v]) => (v === null || v === '' ? p.delete(k) : p.set(k, v)))
-    if (!('page' in changes)) p.delete('page')
-    const base = openId ? `/admin/messages/${openId}` : '/admin/messages'
-    router.replace(p.toString() ? `${base}?${p.toString()}` : base, { scroll: false })
-  }, [sp, openId, router])
+  const { go, q, type, reset: resetFilters } = useListAddress({
+    path: openId ? `/admin/messages/${openId}` : '/admin/messages', view, defaultView: DEFAULT_VIEW,
+  })
   const listQs = qsString
   const openConv = (id: string) => router.push(`/admin/messages/${id}${listQs ? `?${listQs}` : ''}`, { scroll: false })
   const closeConv = useCallback(() => router.push(`/admin/messages${listQs ? `?${listQs}` : ''}`, { scroll: false }), [router, listQs])
-
-  const [q, setQ] = useState(sp.get('q') || '')
-  useEffect(() => { setQ(sp.get('q') || '') }, [sp])
-  useEffect(() => {
-    const cur = sp.get('q') || ''
-    if (q === cur) return
-    const t = setTimeout(() => go({ q: q || null }), 300)
-    return () => clearTimeout(t)
-  }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [hi, setHi] = useState(-1)
   useEffect(() => { setHi(-1) }, [qsString])
@@ -221,7 +209,6 @@ export default function MessagesConsole() {
   if (sp.get('started')) chips.push({ key: 'started', label: `Started: ${WHEN[sp.get('started') as string] || sp.get('started')}` })
   if (sp.get('active')) chips.push({ key: 'active', label: `Last active: ${WHEN[sp.get('active') as string] || sp.get('active')}` })
   const anyFilter = FILTER_KEYS.some(k => sp.get(k))
-  const resetFilters = () => { setQ(''); go({ q: null, employer: null, started: null, active: null }) }
   const menu = (key: string, label: string, items: [string, string][]) => !sp.get(key) && (
     <Dropdown label={<><Plus size={13} /> {label}</>} testid={`add-${key}`}>{close => (<>
       {items.length ? items.map(([v, l]) => <button type="button" key={v} onClick={() => { close(); go({ [key]: v }) }}>{l}</button>)
@@ -297,7 +284,7 @@ export default function MessagesConsole() {
         <div className={u.tb}>
           <label className={u.search}>
             <Search size={15} strokeWidth={1.8} />
-            <input type="search" placeholder="Search candidate or employer" value={q} onChange={e => setQ(e.target.value)} aria-label="Search candidate or employer" data-testid="msg-search" />
+            <input type="search" placeholder="Search candidate or employer" value={q} onChange={e => type(e.target.value)} aria-label="Search candidate or employer" data-testid="msg-search" />
           </label>
           <button type="button" className={cx(c.b, c.bO, u.filtersBtn)} onClick={() => setPhoneFilters(f => !f)} aria-expanded={phoneFilters}>
             <SlidersHorizontal size={15} strokeWidth={1.8} /> Filters{chips.length ? ` ${chips.length}` : ''}
