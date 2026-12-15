@@ -1,0 +1,68 @@
+/* Settings (admin round 9). Values from design_handoff_admin_round_9_settings/
+   design/admin-round9-settings.html (card, pill, emailRows). Shared pieces in
+   console.module.css. */
+
+.wrap { display: flex; flex-direction: column; gap: 16px; }
+
+/* At 1280: Subscriptions | Admins, Emails full width, Sectors | Job tags.
+   Below 1280: one column in that same order. */
+.pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1280px) {
+  .pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .pairTop { align-items: stretch; }
+}
+
+.card { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.head h2 { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.3; color: var(--ink); }
+.head p { margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: var(--mute); }
+.self { align-self: flex-start; }
+.failCard { padding: 0; }
+
+/* Admins: one row per admin. The address truncates, never pushes the badge off. */
+.admin { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: #FAFBFC; border: 1px solid var(--line2); border-radius: 9px; min-width: 0; }
+.addr { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; line-height: 1.3; color: var(--ink); }
+.small { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--mute); }
+
+/* Emails Thrive sends. */
+.list { border: 1px solid var(--line2); border-radius: 10px; overflow: hidden; }
+.row {
+  display: grid; grid-template-columns: 1.6fr 1fr 1.4fr 110px 24px; gap: 12px; align-items: center;
+  padding: 9px 12px; font-size: 13px; line-height: 1.3; color: var(--ink2); text-decoration: none; min-width: 0;
+}
+.row + .row { border-top: 1px solid var(--line2); }
+a.row:hover { background: #FAFBFC; }
+a.row:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.row > * { min-width: 0; }
+.label { font-weight: 600; color: var(--ink); }
+.to { color: var(--mute); }
+.when { color: var(--ink2); }
+.quiet { color: var(--faint); }
+.n { text-align: right; color: var(--ink); white-space: nowrap; }
+.n span { color: var(--faint); }
+.chev { color: var(--faint); display: flex; justify-content: flex-end; }
+.line2 { display: none; }
+
+/* Sectors and tags: pills "{name} {n}", the count in navy. */
+.pills { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 99px; font-size: 12.5px; font-weight: 500; line-height: 1; color: var(--ink2); background: #fff; white-space: nowrap; max-width: 100%; }
+.pill b { font-size: 11.5px; font-weight: 600; line-height: 1; color: var(--blue); }
+.more { background: none; border: 0; padding: 0; font: inherit; font-size: 12.5px; font-weight: 500; line-height: 28px; color: var(--blue); text-decoration: underline; cursor: pointer; }
+.none { font-size: 13px; color: var(--mute); }
+
+/* Below 900px each email row is two lines: the label, then "To … · last … · n in 30 days" (or the
+   "Not sent yet" note), with the chevron kept on linked rows in its own column. Claude Design, 14 Dec:
+   at 820 the five columns wrapped "To candidates" and "Last sent 14 Dec" onto two lines each.
+   900px and up keeps the five columns. */
+@media (max-width: 899px) {
+  .row { grid-template-columns: minmax(0, 1fr) 14px; column-gap: 10px; row-gap: 3px; padding: 10px 12px; }
+  /* Every desktop column goes, .quiet included: it carries "Not sent yet" and the sign-in note,
+     which line2 already says (the first build showed them twice on a phone). */
+  .row .to, .row .when, .row .quiet, .row .n { display: none; }
+  .label { grid-column: 1; grid-row: 1; }
+  .line2 { display: block; grid-column: 1; grid-row: 2; font-size: 12px; line-height: 1.4; color: var(--mute); }
+  .chev { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+}
+@media (max-width: 767px) {
+  .card { padding: 14px; }
+}

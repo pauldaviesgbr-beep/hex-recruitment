@@ -93,6 +93,7 @@
     "adminreviews:prove": "npx tsx scripts/prove-admin-reviews.ts",
     "admindelivery:prove": "npx tsx scripts/prove-admin-delivery.ts",
     "adminwaitlist:prove": "npx tsx scripts/prove-admin-waitlist.ts",
+    "adminsettings:prove": "npx tsx scripts/prove-admin-settings.ts",
     "emailtypes:prove": "npx tsx scripts/prove-email-types.ts",
     "embedhints:prove": "npx tsx scripts/prove-embed-hints.ts",
     "protectedcols:prove": "node scripts/prove-employer-protected-columns-in-rollback.mjs",
