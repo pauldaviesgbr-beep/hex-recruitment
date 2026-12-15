@@ -767,6 +767,12 @@ const ALL = [
   // Admin round 9: Settings derives every email kind from Delivery's table and
   // fails if a typed list of email names ever returns to the page.
   { name: 'adminsettings:prove', cmd: npm, args: ['run', 'adminsettings:prove'] },
+  // RESET LEAVES NOTHING BEHIND (15 Dec 2026). Loads every admin page that has a
+  // toolbar into a browser, offline, types a search, presses Reset and reads the
+  // address, the box, the chips and the list back after the delayed write that
+  // used to restore the chips. Watched failing on main: 89 of 126, all seven
+  // pages. No network, no database; SKIPS (2) where there is no browser.
+  { name: 'adminreset:prove', cmd: npm, args: ['run', 'adminreset:prove'], couldNotRun: 2 },
   // EVERY EMAIL TYPE ASKED FOR HAS A TEMPLATE, and the interview self-schedule
   // invite is sent only by the signed-in notify route (12 Dec 2026). It asked
   // /api/email/send for a type that route never had, and every invite got a

@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { useAdminToken } from '@/lib/admin-context'
 import { useAdminFetch, Failed, Empty, Skeleton, cx, initials, shortDate, useDismiss, consoleStyles as c } from './ui'
+import { useListAddress } from './useListAddress'
 import { advertWords, JOINED, ADVERTS } from '@/lib/adminWaitlist'
 import u from './users.module.css'
 import j from './jobs.module.css'
@@ -129,29 +130,12 @@ export default function WaitlistConsole() {
   // A failed load shows nothing it read before: no stale rows, no counts.
   const data = list.state === 'ok' ? list.data : list.state === 'loading' ? lastGood : null
 
-  const go = useCallback((changes: Record<string, string | null>) => {
-    const p = new URLSearchParams(sp.toString())
-    Object.entries(changes).forEach(([k, v]) => (v === null || v === '' ? p.delete(k) : p.set(k, v)))
-    if (!('page' in changes)) p.delete('page')
-    const base = openId ? `/admin/waitlist/${openId}` : '/admin/waitlist'
-    router.replace(p.toString() ? `${base}?${p.toString()}` : base, { scroll: false })
-  }, [sp, openId, router])
+  const { go, q, type, reset: resetFilters } = useListAddress({
+    path: openId ? `/admin/waitlist/${openId}` : '/admin/waitlist', view, defaultView: 'seats',
+  })
   const listQs = qsString
   const openRow = (id: string) => router.push(`/admin/waitlist/${id}${listQs ? `?${listQs}` : ''}`, { scroll: false })
   const closeRow = useCallback(() => router.push(`/admin/waitlist${listQs ? `?${listQs}` : ''}`, { scroll: false }), [router, listQs])
-
-  // The search box writes the address 300ms after TYPING, and only then. Reset
-  // and the address itself set the box without arming that write: a delayed
-  // write built from the old address put a cleared filter straight back (found
-  // by the round 8 drive: Reset on ?q=…&joined=7d landed on ?joined=7d).
-  const [q, setQ] = useState(sp.get('q') || '')
-  const typed = useRef(false)
-  useEffect(() => { if (!typed.current) setQ(sp.get('q') || '') }, [sp])
-  useEffect(() => {
-    if (!typed.current) return
-    const t = setTimeout(() => { typed.current = false; go({ q: q || null }) }, 300)
-    return () => clearTimeout(t)
-  }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [hi, setHi] = useState(-1)
   useEffect(() => { setHi(-1) }, [qsString])
@@ -195,7 +179,6 @@ export default function WaitlistConsole() {
   if (sp.get('joined')) chips.push({ key: 'joined', label: `Joined: ${JOINED[sp.get('joined') as string] || sp.get('joined')}` })
   if (hasAdverts && sp.get('adverts')) chips.push({ key: 'adverts', label: `Adverts: ${(ADVERTS as Record<string, string>)[sp.get('adverts') as string] || sp.get('adverts')}` })
   const anyFilter = !!sp.get('q') || chips.length > 0
-  const resetFilters = () => { typed.current = false; setQ(''); go({ q: null, joined: null, adverts: null }) }
   const menu = (key: string, label: string, items: [string, string][]) => !sp.get(key) && (
     <Dropdown label={<><Plus size={13} /> {label}</>} testid={`add-${key}`}>{close => (<>
       {items.map(([v, l]) => <button type="button" key={v} onClick={() => { close(); go({ [key]: v }) }}>{l}</button>)}
@@ -276,7 +259,7 @@ export default function WaitlistConsole() {
           <div className={u.tb}>
             <label className={u.search}>
               <Search size={15} strokeWidth={1.8} />
-              <input type="search" placeholder="Search company, name or email" value={q} onChange={e => { typed.current = true; setQ(e.target.value) }}
+              <input type="search" placeholder="Search company, name or email" value={q} onChange={e => type(e.target.value)}
                 aria-label="Search company, name or email" data-testid="wl-search" />
             </label>
             <button type="button" className={cx(c.b, c.bO, u.filtersBtn)} onClick={() => setPhoneFilters(f => !f)} aria-expanded={phoneFilters}>

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { useAdminToken } from '@/lib/admin-context'
 import { useAdminFetch, Failed, Empty, Skeleton, cx, initials, useDismiss, consoleStyles as c } from './ui'
+import { useListAddress } from './useListAddress'
 import { ukDateTime } from '@/lib/adminDelivery'
 import u from './users.module.css'
 import j from './jobs.module.css'
@@ -163,26 +164,13 @@ export default function DeliveryConsole() {
   const data = list.state === 'ok' ? list.data : list.state === 'loading' && lastGood?.channel === channel ? lastGood.data : null
 
   // ── the address ───────────────────────────────────────────────────────────
-  const go = useCallback((changes: Record<string, string | null>) => {
-    const p = new URLSearchParams(sp.toString())
-    Object.entries(changes).forEach(([k, v]) => (v === null || v === '' ? p.delete(k) : p.set(k, v)))
-    if (!('page' in changes)) p.delete('page')
-    const base = openId ? `/admin/delivery/${openId}` : '/admin/delivery'
-    router.replace(p.toString() ? `${base}?${p.toString()}` : base, { scroll: false })
-  }, [sp, openId, router])
+  const { go, q, type, reset: resetFilters } = useListAddress({
+    path: openId ? `/admin/delivery/${openId}` : '/admin/delivery', view, defaultView: 'all', keep: ['channel'],
+  })
   const listQs = qsString
   const openSend = (id: string) => router.push(`/admin/delivery/${id}${listQs ? `?${listQs}` : ''}`, { scroll: false })
   const closeSend = useCallback(() => router.push(`/admin/delivery${listQs ? `?${listQs}` : ''}`, { scroll: false }), [router, listQs])
   const switchChannel = (ch: Channel) => router.replace(ch === 'push' ? '/admin/delivery?channel=push' : '/admin/delivery', { scroll: false })
-
-  const [q, setQ] = useState(sp.get('q') || '')
-  useEffect(() => { setQ(sp.get('q') || '') }, [sp])
-  useEffect(() => {
-    const cur = sp.get('q') || ''
-    if (q === cur) return
-    const t = setTimeout(() => go({ q: q || null }), 300)
-    return () => clearTimeout(t)
-  }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [hi, setHi] = useState(-1)
   useEffect(() => { setHi(-1) }, [qsString])
@@ -225,7 +213,6 @@ export default function DeliveryConsole() {
   if (sp.get('type')) chips.push({ key: 'type', label: `Type: ${sp.get('type')}` })
   if (sp.get('sent')) chips.push({ key: 'sent', label: `Sent: ${SENT[sp.get('sent') as string] || sp.get('sent')}` })
   const anyFilter = FILTER_KEYS.some(k => sp.get(k))
-  const resetFilters = () => { setQ(''); go({ q: null, type: null, sent: null }) }
   const menu = (key: string, label: string, items: [string, string][]) => !sp.get(key) && (
     <Dropdown label={<><Plus size={13} /> {label}</>} testid={`add-${key}`}>{close => (<>
       {items.length ? items.map(([v, l]) => <button type="button" key={v} onClick={() => { close(); go({ [key]: v }) }}>{l}</button>)
@@ -319,7 +306,7 @@ export default function DeliveryConsole() {
           <div className={u.tb}>
             <label className={u.search}>
               <Search size={15} strokeWidth={1.8} />
-              <input type="search" placeholder={isEmail ? 'Search person, address or subject' : 'Search person or notification'} value={q} onChange={e => setQ(e.target.value)}
+              <input type="search" placeholder={isEmail ? 'Search person, address or subject' : 'Search person or notification'} value={q} onChange={e => type(e.target.value)}
                 aria-label={isEmail ? 'Search person, address or subject' : 'Search person or notification'} data-testid="del-search" />
             </label>
             <button type="button" className={cx(c.b, c.bO, u.filtersBtn)} onClick={() => setPhoneFilters(f => !f)} aria-expanded={phoneFilters}>
