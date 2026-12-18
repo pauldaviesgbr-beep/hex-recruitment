@@ -28,12 +28,18 @@ const supa = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROL
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const cleanUrl = u => { try { const x = new URL(u); return `${x.origin}${x.pathname.replace(/\/?$/, '/')}` } catch { return null } }
 
+// FIRECRAWL V2. Firecrawl removed every /v1 address between 8 and 16 Dec 2026
+// (they answer 410 ENDPOINT_REMOVED), which is what failed the 16 Dec import.
+// v2 differences that matter here: the JSON schema goes INSIDE the format
+// object, and v2 serves a cached copy up to 2 days old unless maxAge is 0.
+// v1 fetched fresh, and a stale copy would hide closed roles and new ones from
+// the reconcile, so maxAge: 0 keeps the old behaviour.
 async function fcScrape(url, schema, tries = 3) {
   for (let t = 1; t <= tries; t++) {
     try {
-      const r = await fetch('https://api.firecrawl.dev/v1/scrape', {
+      const r = await fetch('https://api.firecrawl.dev/v2/scrape', {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${FC}` },
-        body: JSON.stringify({ url, formats: ['json'], jsonOptions: { schema }, timeout: 30000 }),
+        body: JSON.stringify({ url, formats: [{ type: 'json', schema }], timeout: 30000, maxAge: 0 }),
       })
       if (r.status === 429) { await sleep(4000 * t); continue }
       const j = await r.json()

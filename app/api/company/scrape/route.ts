@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 1. Scrape with Firecrawl
-    const scrapeRes = await fetch('https://api.firecrawl.dev/v1/scrape', {
+    const scrapeRes = await fetch('https://api.firecrawl.dev/v2/scrape', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -34,6 +34,10 @@ export async function POST(req: NextRequest) {
         url: parsedUrl.toString(),
         formats: ['markdown', 'links', 'rawHtml'],
         onlyMainContent: false,
+        // Firecrawl removed /v1 in Dec 2026 (410 ENDPOINT_REMOVED). v2 serves a
+        // cached copy up to 2 days old by default; an employer who has just
+        // updated their site should see what is there now, as v1 did.
+        maxAge: 0,
       }),
     })
 

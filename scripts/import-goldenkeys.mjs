@@ -133,9 +133,9 @@ async function assertCredits(pages, what) {
   const reserve = IS_SCHEDULED ? 0 : MANUAL_FLOOR
   let remaining = null
   try {
-    const r = await fetch('https://api.firecrawl.dev/v1/team/credit-usage', { headers: { Authorization: `Bearer ${FC_KEY}` } })
+    const r = await fetch('https://api.firecrawl.dev/v2/team/credit-usage', { headers: { Authorization: `Bearer ${FC_KEY}` } })
     const j = await r.json()
-    remaining = j?.data?.remaining_credits
+    remaining = j?.data?.remainingCredits // v2 field name; v1 was remaining_credits
   } catch { /* fall through — see the note above */ }
   if (typeof remaining !== 'number') {
     console.warn(`WARNING: could not read the Firecrawl balance. Proceeding with ${what} (${needed} credits) unchecked.`)
@@ -157,13 +157,19 @@ async function assertCredits(pages, what) {
 }
 
 // ── firecrawl ──
+// FIRECRAWL V2. Firecrawl removed every /v1 address between 8 and 16 Dec 2026
+// (they answer 410 ENDPOINT_REMOVED), which is what failed the 16 Dec import.
+// v2 differences that matter here: the JSON schema goes INSIDE the format
+// object, and v2 serves a cached copy up to 2 days old unless maxAge is 0.
+// v1 fetched fresh, and a stale copy would hide closed roles and new ones from
+// the reconcile, so maxAge: 0 keeps the old behaviour.
 async function fcScrape(url, schema, tries = 3) {
   for (let t = 1; t <= tries; t++) {
     try {
-      const r = await fetch('https://api.firecrawl.dev/v1/scrape', {
+      const r = await fetch('https://api.firecrawl.dev/v2/scrape', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${FC_KEY}` },
-        body: JSON.stringify({ url, formats: ['json'], jsonOptions: { schema }, timeout: 30000 }),
+        body: JSON.stringify({ url, formats: [{ type: 'json', schema }], timeout: 30000, maxAge: 0 }),
       })
       if (r.status === 429) { await sleep(4000 * t); continue }
       const j = await r.json()
