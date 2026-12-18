@@ -109,9 +109,15 @@ export default function CompanySettingsPage() {
     setMessage(null)
     setErrorField(null)
     try {
+      // The route requires a signed-in caller. The session cookie usually
+      // proves it; the bearer token is the second, independent route.
+      const { data: { session } } = await supabase.auth.getSession()
       const res = await fetch('/api/company/scrape', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        },
         body: JSON.stringify({ url: scrapeUrl.trim() }),
       })
       const json = await res.json()

@@ -1,10 +1,76 @@
+import { cookies } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
+import { createClient } from '@supabase/supabase-js'
+import { createServerClient } from '@supabase/ssr'
+import { rateLimit } from '@/lib/rateLimit'
 
 const FIRECRAWL_API_KEY = process.env.FIRECRAWL_API_KEY
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY
 
+// Reading the session cookie forces dynamic rendering anyway.
+export const dynamic = 'force-dynamic'
+
+// Every call spends a Firecrawl scrape and an Anthropic request, so the caller
+// must be signed in. Until 18 Dec 2026 this route had no check at all and
+// anyone could call it from outside the product.
+//
+// Two independent ways to prove it, either is enough: the Supabase session
+// cookie (sent automatically by the browser on a same-origin fetch) and a
+// bearer access token (sent explicitly by /settings/company). Two, because a
+// cookie the server cannot read is a known state on this project (see the
+// middleware getUser fault in CLAUDE.md) and a signed-in employer must not be
+// refused for it.
+//
+// Both lookups are guarded with a catch that binds nothing: an error from a
+// call that handles a session must never reach a log.
+async function signedInUserId(req: NextRequest): Promise<string | null> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!
+  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+
+  const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim()
+  if (token) {
+    try {
+      const { data: { user } } = await createClient(url, anon).auth.getUser(token)
+      if (user) return user.id
+    } catch {}
+  }
+
+  try {
+    const cookieStore = cookies()
+    const supabase = createServerClient(url, anon, {
+      cookies: {
+        getAll() {
+          return cookieStore.getAll()
+        },
+        // Read only: this route never refreshes or writes the session.
+        setAll() {},
+      },
+    })
+    const { data: { user } } = await supabase.auth.getUser()
+    if (user) return user.id
+  } catch {}
+
+  return null
+}
+
 export async function POST(req: NextRequest) {
   try {
+    const userId = await signedInUserId(req)
+    if (!userId) {
+      return NextResponse.json(
+        { error: 'Please sign in to import your company details' },
+        { status: 401 }
+      )
+    }
+    // Per account. In-memory, so it is per server instance rather than global,
+    // which is enough to stop one account looping it.
+    if (!rateLimit(`company-scrape:${userId}`, 10, 10 * 60 * 1000)) {
+      return NextResponse.json(
+        { error: 'Too many imports in a short time. Please wait a few minutes and try again.' },
+        { status: 429 }
+      )
+    }
+
     const body = await req.json().catch(() => ({}))
     const rawUrl: string = body?.url || ''
 
