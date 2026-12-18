@@ -1,5 +1,10 @@
 name: Goldenkeys scheduled import
 
+# ALSO RUNS THE WEEKLY HOST STAFFING IMPORT (scripts/import-host.ts), added
+# 18 Dec 2026. The 5 Nov 2026 Host reconcile promised a Tuesday run "alongside
+# the Goldenkeys import" and it was never added here, so Host went six weeks
+# unreconciled and all 25 of its live adverts were dead on Caterer.
+
 # Fortnightly re-scrape of Goldenkeys hospitality vacancies: imports new roles,
 # updates existing in place, and reconciles gone roles to `filled`. Keeps the
 # public job board AND the /feed/jobs.xml aggregator feed fresh with no manual run.
@@ -55,3 +60,18 @@ jobs:
         # A real employer edit to an existing advert is now missed until the
         # fact-comparison version lands; see the flag's own comment.
         run: node scripts/import-goldenkeys.mjs --all --no-update-existing
+
+      # Host Staffing, from its two Caterer company pages. Runs even when the
+      # Goldenkeys step fails: the two suppliers are independent, and a red
+      # Goldenkeys run must not leave Host's dead adverts on the board too.
+      # It refuses to write on a read it cannot trust (a page whose own count
+      # disagrees with the adverts found, or no adverts at all), archives only
+      # adverts Caterer itself says are offline, and goes red if a live advert
+      # could not be added safely, so a person looks.
+      - name: Run Host Staffing importer (Caterer)
+        if: ${{ !cancelled() }}
+        env:
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npx --yes tsx@4.23.16 scripts/import-host.ts --apply
