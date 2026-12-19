@@ -27,7 +27,7 @@ function esc(s: string): string {
 export function appLaunchEmail(params: AppLaunchParams): { subject: string; html: string; preheader: string } {
   const firstName = esc((params.candidateName || '').trim().split(/\s+/)[0] || 'there')
   const subject = 'Thrive is now on iPhone and iPad'
-  const preheader = 'Search, save and apply for hospitality jobs from your phone.'
+  const preheader = 'Search, save and apply for hospitality jobs in the Thrive app.'
   const webUrl = `${BASE_URL}/jobs?ref=email-app`
   const roles = params.liveRoles && params.liveRoles > 0
     ? `${params.liveRoles} live hospitality roles`
