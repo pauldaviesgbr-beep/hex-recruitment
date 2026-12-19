@@ -1,6 +1,6 @@
 import { emailLayout, ctaButton, BASE_URL } from './layout'
 
-// "Thrive is now on iPhone" — a one-off email to existing candidates.
+// "Thrive is now on iPhone and iPad" — a one-off email to existing candidates.
 //
 // EVERY CLAIM IS ABOUT SOMETHING THE APP DOES TODAY (read from the Swift
 // screens, 18 Dec 2026): browse and search jobs, jobs picked for you, save
@@ -26,7 +26,7 @@ function esc(s: string): string {
 
 export function appLaunchEmail(params: AppLaunchParams): { subject: string; html: string; preheader: string } {
   const firstName = esc((params.candidateName || '').trim().split(/\s+/)[0] || 'there')
-  const subject = 'Thrive is now on iPhone'
+  const subject = 'Thrive is now on iPhone and iPad'
   const preheader = 'Search, save and apply for hospitality jobs from your phone.'
   const webUrl = `${BASE_URL}/jobs?ref=email-app`
   const roles = params.liveRoles && params.liveRoles > 0
@@ -37,10 +37,10 @@ export function appLaunchEmail(params: AppLaunchParams): { subject: string; html
     `<li style="margin:0 0 8px;font-size:15px;line-height:1.5;color:#334155;">${t}</li>`
 
   const body = `
-    <h1 style="margin:0 0 16px;font-size:24px;line-height:1.3;font-weight:800;color:#0f172a;">Thrive is now on iPhone</h1>
+    <h1 style="margin:0 0 16px;font-size:24px;line-height:1.3;font-weight:800;color:#0f172a;">Thrive is now on iPhone and iPad</h1>
     <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#334155;">Hi ${firstName},</p>
     <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#334155;">
-      You can now use Thrive as an app on your iPhone. Sign in with the same account and everything is already there.
+      You can now use Thrive as an app on iPhone and iPad. Sign in with the same account and everything is already there.
     </p>
     <ul style="margin:0 0 6px;padding-left:20px;">
       ${li(`Search ${roles}`)}
@@ -55,7 +55,7 @@ export function appLaunchEmail(params: AppLaunchParams): { subject: string; html
       Free to download. Available in the UK.
     </p>
     <p style="margin:18px 0 0;font-size:14px;line-height:1.6;color:#64748b;">
-      Not on iPhone? Everything works on the website too:
+      Not on iPhone or iPad? Everything works on the website too:
       <a href="${webUrl}" style="color:#0f172a;font-weight:600;">browse jobs on Thrive</a>.
     </p>
     <p style="margin:22px 0 0;font-size:12px;line-height:1.6;color:#94a3b8;">

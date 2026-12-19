@@ -21,6 +21,15 @@ const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || 'https://thrivecareer.co.uk
  * that adds information and the recipient gets two reasons to open instead of
  * the same one twice.
  */
+/**
+ * The year in the footer, worked out when the email is RENDERED, in UK time.
+ * It was a typed "2026", which would have gone out unchanged on every email
+ * sent from 1 January. A rendered value cannot fall behind the calendar.
+ */
+export function copyrightYear(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', year: 'numeric' }).format(now)
+}
+
 export function emailLayout(title: string, bodyHtml: string, preheader: string = title): string {
   return `<!DOCTYPE html>
 <html lang="en">
@@ -64,7 +73,7 @@ export function emailLayout(title: string, bodyHtml: string, preheader: string =
                 <a href="${BASE_URL}/settings/notifications" style="color:#a8b0bd;text-decoration:underline;">Manage email preferences</a>
                 &nbsp;&middot;&nbsp;
                 <a href="${BASE_URL}/privacy-policy" style="color:#a8b0bd;text-decoration:underline;">Privacy</a>
-                &nbsp;&middot;&nbsp;&copy; 2026 Thrive
+                &nbsp;&middot;&nbsp;&copy; ${copyrightYear()} Thrive
               </p>
             </td>
           </tr>
