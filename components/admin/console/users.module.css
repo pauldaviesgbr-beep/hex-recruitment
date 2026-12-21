@@ -121,7 +121,9 @@ table.ut th:first-child, table.ut td:first-child { padding-left: 12px; }
 .clipRole { max-width: 128px; }
 .clipCame { max-width: 150px; }
 /* "· App" / "· Website" after the sign-in method: where the account was made. */
-.plat { font-weight: 500; }
+/* (0,2,0) on purpose: console.module.css .two span (0,1,1) makes every span in
+   the cell a grey block line, which put "· App" on its own line under the method. */
+.clipCame .plat { display: inline; font-size: inherit; line-height: inherit; color: inherit; font-weight: 500; }
 .clipPerson > b, .clipPerson > span, .clipRole > b, .clipRole > span, .clipCame > b, .clipCame > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The name shrinks and the TEST pill does not: with the pill inside the
    clipped <b>, a long name ("Thrive Test Employer") ate it, and on the All
