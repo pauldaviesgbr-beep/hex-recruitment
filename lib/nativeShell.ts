@@ -11,8 +11,9 @@
  * injects `window.Capacitor` into the webview before any page script runs, so
  * it is present in every build that has ever shipped. The `ThriveApp`
  * user-agent marker is not: it was added to capacitor.config AFTER build 10,
- * which is the binary under review, and a user agent is a claim anybody can
- * type anyway.
+ * so older builds lack it (build 42, version 1.1, carries it — observed in
+ * the logs on 21 Dec 2026). And a user agent is a claim anybody can type.
+ * The server-side reader of the marker is lib/signupPlatform, a label only.
  *
  * Deliberately a `window` property read and NOT an import of
  * @capacitor/core, so the web bundle does not carry the runtime.

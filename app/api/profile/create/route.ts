@@ -7,6 +7,7 @@ import { applyDuplicateHold } from '@/lib/applyDuplicateHold'
 // optional `table` field (defaults to candidate_profiles).
 
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { signupPlatformColumns } from '@/lib/signupPlatform'
 
 export async function POST(req: NextRequest) {
   try {
@@ -35,10 +36,20 @@ export async function POST(req: NextRequest) {
       if (!existing) defaults = { is_discoverable: true }
     }
 
+    // APP OR WEBSITE, FIRST INSERT ONLY (the same gate as is_discoverable).
+    // Decided here from the request rather than taken from `profile`, and
+    // spread AFTER it so a body cannot set it. `nativeApp` is the page's own
+    // isNativeApp() answer, which covers app builds older than the ThriveApp
+    // user-agent marker. See lib/signupPlatform.
+    const platform = tableName === 'candidate_profiles' && defaults.is_discoverable
+      ? signupPlatformColumns({ userAgent: req.headers.get('user-agent'), nativeHint: body.nativeApp === true })
+      : {}
+    const { signup_platform: _ignored, ...profileFields } = (profile ?? {}) as Record<string, unknown>
+
     const { data, error } = await supabaseAdmin
       .from(tableName)
       .upsert(
-        { user_id: userId, ...defaults, ...profile },
+        { user_id: userId, ...defaults, ...profileFields, ...platform },
         { onConflict: 'user_id' }
       )
       .select('user_id')

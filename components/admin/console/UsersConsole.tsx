@@ -25,12 +25,13 @@ import SignedLink from '@/components/SignedLink'
 import { useAdminFetch, Failed, Empty, Skeleton, cx, initials, shortDate, dayLabel, useDismiss, consoleStyles as c } from './ui'
 import { useListAddress } from './useListAddress'
 import u from './users.module.css'
+import { signupPlatformLabel, type SignupPlatform } from '@/lib/signupPlatform'
 
 type View = 'all' | 'candidates' | 'employers' | 'nosignin' | 'nocv' | 'hidden' | 'banned' | 'test'
 interface Person {
   id: string; role: 'candidate' | 'employer'; name: string | null; email: string
   jobTitle: string | null; location: string | null; completeness: number; hasCv: boolean; hasPhoto: boolean
-  applied: number; signupMethod: string; cameFrom: string | null; joined: string; lastSignIn: string | null
+  applied: number; signupMethod: string; cameFrom: string | null; signupPlatform: SignupPlatform | null; joined: string; lastSignIn: string | null
   noSignInSinceSignup: boolean; discoverable: boolean | null; banned: boolean; test: boolean
 }
 interface ListRes { rows: Person[]; total: number; page: number; totalPages: number; perPage: number; counts: Record<View, number>; sources: string[] }
@@ -80,10 +81,10 @@ const csvCell = (v: unknown) => {
   return `"${s.replace(/"/g, '""')}"`
 }
 function downloadCsv(rows: Person[], name: string) {
-  const head = ['Name', 'Email', 'Role', 'Job title', 'Location', 'Profile %', 'CV', 'Photo', 'Applied', 'Signed up with', 'Came from', 'Joined', 'Last sign-in', 'Hidden from employers', 'Banned', 'Test account']
+  const head = ['Name', 'Email', 'Role', 'Job title', 'Location', 'Profile %', 'CV', 'Photo', 'Applied', 'Signed up with', 'Signed up on', 'Came from', 'Joined', 'Last sign-in', 'Hidden from employers', 'Banned', 'Test account']
   const lines = [head.map(csvCell).join(',')].concat(rows.map(p => [
     p.name, p.email, p.role, p.jobTitle, p.location, p.role === 'candidate' ? p.completeness : '', p.hasCv ? 'yes' : 'no', p.hasPhoto ? 'yes' : 'no',
-    p.applied, p.signupMethod, p.cameFrom || 'not recorded', p.joined, p.lastSignIn || '', p.discoverable === false ? 'yes' : 'no', p.banned ? 'yes' : 'no', p.test ? 'yes' : 'no',
+    p.applied, p.signupMethod, p.role === 'candidate' ? signupPlatformLabel(p.signupPlatform) || 'not recorded' : '', p.cameFrom || 'not recorded', p.joined, p.lastSignIn || '', p.discoverable === false ? 'yes' : 'no', p.banned ? 'yes' : 'no', p.test ? 'yes' : 'no',
   ].map(csvCell).join(',')))
   const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })
   const a = document.createElement('a')
@@ -366,7 +367,7 @@ export default function UsersConsole() {
                           ? <><span className={u.pbar}><i><span style={{ width: `${p.completeness}%` }} /></i><b>{p.completeness}%</b></span><span>{profileWords(p)}</span></>
                           : <span className={c.faint}>—</span>}</div></td>}
                         {cols.applied && <td className={c.n}>{p.role === 'candidate' ? p.applied : <span className={c.faint}>—</span>}</td>}
-                        {cols.came && <td><div className={cx(c.two, u.clipCame)}><b>{p.signupMethod}</b><span className={!p.cameFrom ? c.faint : undefined}>{sourceLabel(p.cameFrom) || 'Link not recorded'}</span></div></td>}
+                        {cols.came && <td><div className={cx(c.two, u.clipCame)}><b>{p.signupMethod}{p.signupPlatform && <span className={u.plat}> · {signupPlatformLabel(p.signupPlatform)}</span>}</b><span className={!p.cameFrom ? c.faint : undefined}>{sourceLabel(p.cameFrom) || 'Link not recorded'}</span></div></td>}
                         {cols.joined && <td><div className={c.two}><b>{shortDate(p.joined)}</b>{p.noSignInSinceSignup
                           ? <span>{NO_SIGN_IN}</span>
                           : <span>Last in {dayLabel(p.lastSignIn)}</span>}</div></td>}
@@ -546,6 +547,7 @@ function PersonPanel({ id, tick, onClose, post, say, onHide, onChanged }: {
                   <div className={u.blk}>
                     <h4>How they arrived</h4>
                     <div className={u.kvRow}><span>Signed up with</span><span>{p.signupMethod}</span></div>
+                    {p.role === 'candidate' && <div className={u.kvRow} data-testid="signup-platform"><span>Signed up on</span>{p.signupPlatform ? <span>{p.signupPlatform === 'app' ? 'The iPhone/iPad app' : 'The website'}</span> : <span className={c.faint}>not recorded</span>}</div>}
                     <div className={u.kvRow}><span>Came from</span>{p.cameFrom ? <span>{sourceLabel(p.cameFrom)}</span> : <span className={c.faint}>not recorded</span>}</div>
                   </div>
                   {p.role === 'candidate' && (

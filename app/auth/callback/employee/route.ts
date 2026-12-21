@@ -6,6 +6,7 @@ import { logCallbackCookieNames, logCallbackCodePrefix } from '@/lib/authCallbac
 import { retryContextFrom, retryOffer, exchangeFailedLoginUrl, logRetry } from '@/lib/oauthRetry'
 import { parseAttrCookie, attributionColumns } from '@/lib/attribution'
 import { geoColumnsFromRequest } from '@/lib/geo'
+import { signupPlatformColumns } from '@/lib/signupPlatform'
 import { applyDuplicateHold } from '@/lib/applyDuplicateHold'
 import { nameFromAuth } from '@/lib/displayName'
 import { sendWelcomeEmail } from '@/lib/sendWelcomeEmail'
@@ -140,6 +141,13 @@ export async function GET(request: NextRequest) {
   // site and absent when they were deep-linked straight into an OAuth flow.
   const attr = parseAttrCookie(request.headers.get('cookie'))
   const geo = geoColumnsFromRequest(request.headers)
+  // APP OR WEBSITE. The in-app return URL carries native=1 (set from the
+  // native bridge, so every shipped build has it); newer builds' user agent
+  // also carries ThriveApp. Either means the app. See lib/signupPlatform.
+  const platform = signupPlatformColumns({
+    userAgent: request.headers.get('user-agent'),
+    nativeHint: searchParams.get('native') === '1',
+  })
 
   // INSERT-ONLY, like is_discoverable above and for the same reason: this
   // upsert runs on EVERY OAuth login. Writing attribution on each one would
@@ -151,6 +159,7 @@ export async function GET(request: NextRequest) {
         is_discoverable: true,
         ...(attr ? attributionColumns(attr) : {}),
         ...geo,
+        ...platform,
       }
 
   await admin.from('candidate_profiles').upsert(

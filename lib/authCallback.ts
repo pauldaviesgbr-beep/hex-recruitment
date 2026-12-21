@@ -376,6 +376,15 @@ export async function handleAuthCallback(
   // the US spans six zones and Australia five.
   const geoCols = geoColumnsFromRequest(req.headers)
 
+  // NO signup_platform HERE, ON PURPOSE. This route is the email
+  // confirmation link (/auth/confirm), and that link opens wherever the
+  // person's mail app sends it — Safari, usually, even for an account made
+  // in the iOS app, because there are no universal links. Where they CLICKED
+  // is not where they SIGNED UP. The row this would write is normally
+  // already there from /api/profile/create, which records the platform from
+  // the signup request itself; if it is not, NULL ("not recorded") is the
+  // honest answer. See lib/signupPlatform.
+
   if (role === 'employer') {
     // Confirmation-time founding-row provisioning. Runs on EVERY callback
     // hit (not just !existingRole) because email signups stamp the role
