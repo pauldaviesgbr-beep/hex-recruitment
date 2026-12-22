@@ -3,6 +3,7 @@ import type { User } from '@supabase/supabase-js'
 import { verifyAdmin, createAdminClient } from '@/lib/admin'
 import { computeCompleteness } from '@/lib/profileCompleteness'
 import { providerLabel } from '@/lib/authProviders'
+import { asSignupPlatform, type SignupPlatform } from '@/lib/signupPlatform'
 import { fetchAll, listAllAuthUsers } from '@/lib/adminData'
 import { loadTestAccounts } from '@/lib/adminTestAccounts'
 import { isResponse, noSignInSinceSignup } from '@/lib/adminMetrics'
@@ -40,6 +41,8 @@ interface Person {
   applied: number
   signupMethod: string
   cameFrom: string | null
+  /** Candidates only: where the account was made. null = not recorded (every row before 21 Dec 2026). */
+  signupPlatform: SignupPlatform | null
   joined: string
   lastSignIn: string | null
   noSignInSinceSignup: boolean
@@ -58,7 +61,7 @@ async function loadPeople(db: ReturnType<typeof createAdminClient>): Promise<Per
     fetchAll<any>(db, 'candidate_profiles',
       'user_id, full_name, email, phone, location, city, postcode, job_title, headline, bio, personal_bio, ' +
       'years_experience, skills, cv_url, profile_picture_url, dashboard_photo_url, work_history, desired_salary, ' +
-      'salary_min, signup_source, is_discoverable'),
+      'salary_min, signup_source, signup_platform, is_discoverable'),
     fetchAll<any>(db, 'employer_profiles',
       'user_id, company_name, email, phone, location, industry, website, description, logo_url, signup_source, approval_status'),
     fetchAll<{ user_id: string }>(db, 'candidate_cvs', 'user_id'),
@@ -95,6 +98,7 @@ async function loadPeople(db: ReturnType<typeof createAdminClient>): Promise<Per
         hasCv: false, hasPhoto: !!emp.logo_url,
         applied: 0,
         cameFrom: emp.signup_source && emp.signup_source !== 'unknown' ? emp.signup_source : null,
+        signupPlatform: null,
         discoverable: null,
       })
     } else {
@@ -109,6 +113,7 @@ async function loadPeople(db: ReturnType<typeof createAdminClient>): Promise<Per
         hasPhoto: !!(cand.profile_picture_url || cand.dashboard_photo_url),
         applied: appCount.get(u.id) || 0,
         cameFrom: cand.signup_source && cand.signup_source !== 'unknown' ? cand.signup_source : null,
+        signupPlatform: asSignupPlatform(cand.signup_platform),
         discoverable: cand.is_discoverable !== false,
       })
     }
@@ -232,6 +237,7 @@ async function detail(db: ReturnType<typeof createAdminClient>, userId: string) 
         discoverable: role === 'candidate' ? cand?.is_discoverable !== false : null,
         signupMethod: providerLabel(user),
         cameFrom: profile?.signup_source && profile.signup_source !== 'unknown' ? profile.signup_source : null,
+        signupPlatform: role === 'candidate' ? asSignupPlatform(profile?.signup_platform) : null,
         completeness: comp.percent,
         missing: comp.signals.filter(s => !s.filled).map(s => s.label),
         cvUrl: role === 'candidate' ? cand?.cv_url || null : null,

@@ -13,6 +13,7 @@ import { supabase } from '@/lib/supabase'
 import { calculateTrialExpiry } from '@/lib/trialUtils'
 import { getStoredAttribution, attributionColumns } from '@/lib/attribution'
 import { countryColumns } from '@/lib/geo'
+import { isNativeApp } from '@/lib/nativeShell'
 import { isValidEmail, isDisposableEmail } from '@/lib/validateEmail'
 import { setPendingConfirm } from '@/lib/pendingConfirm'
 
@@ -66,6 +67,7 @@ export async function signUpCandidate(input: {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         userId: data.user.id,
+        nativeApp: isNativeApp(),
         profile: {
           full_name: fullName,
           email,

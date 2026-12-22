@@ -82,6 +82,7 @@
     "navheight:prove": "node scripts/prove-mobile-header-clearance.mjs",
     "iosshell:prove": "node scripts/prove-ios-shell.mjs",
     "iosassets:prove": "node scripts/prove-ios-assets.mjs",
+    "signupplatform:prove": "npx tsx scripts/prove-signup-platform.ts",
     "swiftdecl:prove": "node scripts/prove-swift-declarations.mjs",
     "ogtype:prove": "npx tsx scripts/prove-og-content-type.ts",
     "insights:prove": "npx tsx scripts/prove-insights-overview.ts",

@@ -823,6 +823,14 @@ const ALL = [
   // 20 sites. Watched failing on main's three files: 4 named failures, exit 1;
   // green on restore.
   { name: 'emailsends:prove', cmd: npm, args: ['run', 'emailsends:prove'] },
+  // signupplatform:prove EXISTS BECAUSE THE APP AND THE WEBSITE MAKE THE SAME
+  // KIND OF ACCOUNT. The app's sign-in runs the website's own flow, so nothing
+  // about an account says where it was made; candidate_profiles.signup_platform
+  // is the only record (21 Dec 2026). Filesystem only. Asserts the decision both
+  // ways (incl. an Instagram in-app browser, which must read as WEBSITE) and that
+  // every candidate-row writer carries it, with zero-guards. Watched failing on
+  // purpose: three breaks, five named failures, exit 1; green on restore.
+  { name: 'signupplatform:prove', cmd: npm, args: ['run', 'signupplatform:prove'] },
   // swiftdecl:prove EXISTS BECAUSE iOS BUILD #32 FAILED TO COMPILE. 4001f7d
   // declared View.cardRow() a second time in ThriveNativeViews.swift, an
   // invalid redeclaration. Nothing on Windows compiles Swift, jobcards:prove

@@ -18,6 +18,7 @@ import { safeInternalPath } from '@/lib/safeRedirect'
 import { WORK_LOCATIONS } from '@/lib/workLocation'
 import { getStoredAttribution, attributionColumns, HEARD_FROM_OPTIONS } from '@/lib/attribution'
 import { countryColumns } from '@/lib/geo'
+import { isNativeApp } from '@/lib/nativeShell'
 import { focusField } from '@/lib/focusField'
 import FormError from '@/components/FormError'
 import FieldError from '@/components/FieldError'
@@ -981,7 +982,7 @@ export default function JobSeekerProfileForm({ mode, existingData, userId }: Job
         const createRes = await fetch('/api/profile/create', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userId: authData.user.id, profile: profilePayload }),
+          body: JSON.stringify({ userId: authData.user.id, nativeApp: isNativeApp(), profile: profilePayload }),
         })
         if (!createRes.ok) {
           const errBody = await createRes.json().catch(() => ({}))

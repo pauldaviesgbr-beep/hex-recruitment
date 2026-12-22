@@ -29,8 +29,9 @@
  *      it cannot produce an offer by construction.
  *   3. APP ONLY. The offer needs `native=1`, which only the native branch of
  *      a sign-in button puts in the callback URL, AND the client acts on it
- *      only when the Capacitor bridge says it is native. Not the user agent:
- *      build 10 carries no ThriveApp marker.
+ *      only when the Capacitor bridge says it is native. Not the user agent
+ *      alone: older builds (build 10) carry no ThriveApp marker. Build 42
+ *      (1.1) does, observed 21 Dec 2026, but the bridge covers every build.
  *   4. LOUD. Every offer and every retry outcome is one `[oauth-retry]` log
  *      line from the server. Permanent — this is not one of the TEMPORARY
  *      diagnostics in lib/authCallbackDiagnostic.ts.

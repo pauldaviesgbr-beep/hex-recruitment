@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { nameFromAuth } from '@/lib/displayName'
 import { companyNameFromEmail } from '@/lib/emailDomains'
+import { isNativeApp } from '@/lib/nativeShell'
 
 function getCookie(name: string): string | null {
   const match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'))
@@ -174,7 +175,7 @@ async function routeNewUser(user: any, intendedRole: 'employer' | 'employee') {
     await fetch('/api/profile/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId: user.id, profile: { full_name: displayName, email: user.email || '' } }),
+      body: JSON.stringify({ userId: user.id, nativeApp: isNativeApp(), profile: { full_name: displayName, email: user.email || '' } }),
     }).catch(() => {})
 
     // AWAITED BEFORE NAVIGATING, and that is the whole fix on this path.
